@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router-dom';
 import { descargarPlanteles } from './data';
-import { guardarLocal, observarCopia } from './plantelesLocal';
+import { elegirVersion, guardarLocal, observarCopia } from './plantelesLocal';
 import { DetallePractica, ListaPracticas, NuevaPractica } from './Practicas';
 import { useSincronizacion } from './sincronizacion';
 
@@ -35,16 +35,20 @@ export default function Planteles({ cuentaId, conexion, conSesion, obtenerToken 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
+    let actualizando = false;
 
     async function preparar() {
+      const token = obtenerToken(cuentaId);
+      if (conexion !== 'online' || !token || actualizando) return;
+      actualizando = true;
       try {
-        const token = obtenerToken(cuentaId);
-        if (conexion !== 'online' || !token) return;
         setEstado('cargando');
         await descargarPlanteles(cuentaId, token, signal);
         if (!signal.aborted) setEstado('listo');
       } catch {
         if (!signal.aborted) setEstado('error');
+      } finally {
+        actualizando = false;
       }
     }
 
@@ -53,9 +57,13 @@ export default function Planteles({ cuentaId, conexion, conSesion, obtenerToken 
     }
 
     preparar();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') preparar();
+    }, 8000);
     window.addEventListener('focus', reintentar);
     return () => {
       controller.abort();
+      window.clearInterval(timer);
       window.removeEventListener('focus', reintentar);
     };
   }, [cuentaId, conexion, conSesion, obtenerToken, intento, pathname]);
@@ -78,7 +86,7 @@ export default function Planteles({ cuentaId, conexion, conSesion, obtenerToken 
     ? equipos?.find(item => item.id === params.get('plantel'))
     : equipos?.find(item => item.practicas?.some(practica => practica.id === detalleId));
   const practica = nueva ? null : equipo?.practicas?.find(item => item.id === detalleId);
-  const puedeGuardar = Array.isArray(equipo?.practicas) && practica?.sincronizacion !== 'bloqueada';
+  const puedeGuardar = Array.isArray(equipo?.practicas) && practica?.sincronizacion !== 'bloqueada' && !practica?.conflicto;
   const sinConexion = conexion !== 'online';
   const estadoVisible = sinConexion
     ? equipos ? 'Sin conexión. Mostrando la copia de este dispositivo.' : 'Conectate para descargar tus planteles por primera vez.'
@@ -95,7 +103,8 @@ export default function Planteles({ cuentaId, conexion, conSesion, obtenerToken 
       </div>}
       {detalleId ? (
         <>
-          {practica && <DetallePractica key={practica.id} {...{ equipo, practica, puedeGuardar }} onGuardar={guardar} onActualizar={actualizar} />}
+          {practica && <DetallePractica key={practica.id} {...{ equipo, practica, puedeGuardar }} onGuardar={guardar} onActualizar={actualizar}
+            onElegir={(id, reciboId, elegir) => elegirVersion(cuentaId, id, reciboId, elegir, sesion.current.signal)} />}
           {nueva && equipo && <NuevaPractica key={equipo.id} {...{ equipo, puedeGuardar }} onGuardar={guardar} onCancelar={() => navigate('/')} />}
           {!equipo && guardadaId === detalleId && <p role="status">Abriendo la práctica…</p>}
           {!equipo && equipos !== undefined && guardadaId !== detalleId && (sinConexion || estado !== 'cargando') && <>

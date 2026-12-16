@@ -3,6 +3,10 @@ import Dexie, { liveQuery } from 'dexie';
 const db = new Dexie('miPlantel-ASIS10');
 db.version(1).stores({ planteles: 'cuentaId' });
 db.version(2).stores({ operaciones: '++orden, cuentaId, [cuentaId+practicaId], &id' });
+// Reassess operations that the previous version could only stop on a stale revision.
+db.version(3).stores({}).upgrade(tx => tx.table('operaciones').toCollection().modify(operacion => {
+  delete operacion.bloqueada;
+}));
 
 function ordenar(practicas) {
   return Array.from(practicas.values()).sort((a, b) =>
@@ -10,7 +14,17 @@ function ordenar(practicas) {
 }
 
 function practicaProyectada(operacion) {
-  return { ...operacion.practica, revision: (operacion.practica.revision ?? 0) + 1 };
+  const practica = { ...operacion.practica, revision: (operacion.practica.revision ?? 0) + 1 };
+  delete practica.base;
+  return practica;
+}
+
+export function idEnvio(operacion) {
+  return operacion.resolucion?.id ?? operacion.id;
+}
+
+export function requiereEleccion(operacion) {
+  return Boolean(operacion.conflicto && !operacion.resolucion);
 }
 
 export function leerOperaciones(cuentaId) {
@@ -23,14 +37,18 @@ export function observarCopia(cuentaId) {
     if (!copia) return null;
     const operaciones = await leerOperaciones(cuentaId);
     const bloqueadas = new Set(operaciones.filter(operacion => operacion.bloqueada).map(operacion => operacion.practicaId));
+    const conflictos = new Map(operaciones.filter(operacion => operacion.conflicto).map(operacion => [operacion.practicaId, operacion]));
 
     return copia.equipos.map(equipo => {
       if (!equipo.practicas) return equipo;
       const practicas = new Map(equipo.practicas.map(practica => [practica.id, practica]));
       for (const operacion of operaciones.filter(item => item.equipoId === equipo.id)) {
+        const conflicto = conflictos.get(operacion.practicaId);
         practicas.set(operacion.practicaId, {
           ...practicaProyectada(operacion),
-          sincronizacion: bloqueadas.has(operacion.practicaId) ? 'bloqueada' : 'pendiente',
+          conflicto: conflicto?.conflicto,
+          resolucion: conflicto?.resolucion,
+          sincronizacion: bloqueadas.has(operacion.practicaId) ? 'bloqueada' : conflicto ? 'conflicto' : 'pendiente',
         });
       }
       return { ...equipo, practicas: ordenar(practicas) };
@@ -65,7 +83,7 @@ export function guardarLocal(cuentaId, equipoId, practica, signal) {
     const operaciones = await db.operaciones.where('[cuentaId+practicaId]').equals([cuentaId, practica.id]).sortBy('orden');
     const ultima = operaciones.at(-1);
     const actual = ultima ? practicaProyectada(ultima) : equipo.practicas.find(item => item.id === practica.id);
-    if (actual?.revision !== practica.revision || operaciones.some(item => item.bloqueada || item.equipoId !== equipoId)) {
+    if (Boolean(actual) !== Boolean(practica.revision) || operaciones.some(item => item.bloqueada || item.conflicto || item.equipoId !== equipoId)) {
       throw Object.assign(new Error('La práctica cambió.'), { code: 'PT409' });
     }
 
@@ -76,21 +94,44 @@ export function guardarLocal(cuentaId, equipoId, practica, signal) {
   });
 }
 
-export function marcarBloqueada(orden) {
-  return db.operaciones.update(orden, { bloqueada: true });
+function actualizarOperacion(operacion, cambios) {
+  return db.operaciones.where('orden').equals(operacion.orden)
+    .filter(actual => idEnvio(actual) === idEnvio(operacion) && !requiereEleccion(actual))
+    .modify(cambios);
 }
 
-export function confirmarLocal(operacion, revision, signal) {
+export function marcarBloqueada(operacion) {
+  return actualizarOperacion(operacion, { bloqueada: true });
+}
+
+export function conservarConflicto(operacion, conflicto) {
+  return actualizarOperacion(operacion, { conflicto, resolucion: null });
+}
+
+export function elegirVersion(cuentaId, practicaId, reciboId, elegir, signal) {
+  return db.transaction('rw', db.operaciones, async () => {
+    const cola = await db.operaciones.where('[cuentaId+practicaId]').equals([cuentaId, practicaId]).toArray();
+    const operacion = cola.find(item => requiereEleccion(item) && item.conflicto.operacion_id === reciboId);
+    if (!operacion || operacion.bloqueada || !['local', 'servidor'].includes(elegir)) {
+      throw new Error('La revisión disponible cambió. Volvé a revisar las versiones.');
+    }
+    signal.throwIfAborted();
+    await db.operaciones.update(operacion.orden, { resolucion: { id: crypto.randomUUID(), resolver: reciboId, elegir } });
+  });
+}
+
+export function confirmarLocal(operacion, resultado, signal) {
   return db.transaction('rw', db.planteles, db.operaciones, async () => {
     const actual = await db.operaciones.get(operacion.orden);
-    if (!actual) return;
+    if (!actual || idEnvio(actual) !== idEnvio(operacion) || requiereEleccion(actual)) return;
     const copia = await db.planteles.get(actual.cuentaId);
     const equipo = copia?.equipos.find(item => item.id === actual.equipoId);
     if (!equipo) throw new Error('Falta la copia del plantel.');
 
     const practicas = new Map(equipo.practicas.map(item => [item.id, item]));
-    if (revision >= (practicas.get(actual.practicaId)?.revision ?? 0)) {
-      practicas.set(actual.practicaId, { ...actual.practica, revision });
+    if (resultado.revision >= (practicas.get(actual.practicaId)?.revision ?? 0)) {
+      const confirmada = resultado.practica ?? { ...practicaProyectada(actual), revision: resultado.revision };
+      practicas.set(actual.practicaId, confirmada);
       equipo.practicas = ordenar(practicas);
     }
 

@@ -56,9 +56,11 @@ export async function descargarPlanteles(cuentaId, accessToken, signal) {
   await guardarDescarga(cuentaId, data.equipos, signal);
 }
 
-export function enviarPractica(accessToken, { id, equipoId, practica }, signal) {
-  return rpc('sincronizar_practica', accessToken, {
-    p_operacion_id: id,
+export function enviarPractica(accessToken, { id, equipoId, practica, resolucion }, signal) {
+  const contexto = resolucion ? { resolver: resolucion.resolver, elegir: resolucion.elegir }
+    : practica.notas === undefined ? null : { notas: practica.notas, base: practica.base ?? null };
+  return rpc('sincronizar_version_practica', accessToken, {
+    p_operacion_id: resolucion?.id ?? id,
     p_id: practica.id,
     p_equipo_id: equipoId,
     p_revision: practica.revision ?? null,
@@ -67,5 +69,6 @@ export function enviarPractica(accessToken, { id, equipoId, practica }, signal) 
     p_lugar: practica.lugar ?? null,
     p_duracion: practica.duracion ?? null,
     p_asistencias: practica.asistencias,
+    p_contexto: contexto,
   }, signal);
 }
