@@ -9,6 +9,12 @@ function presentes(practica) {
   return practica.asistencias.filter(asistencia => asistencia.presente).length;
 }
 
+function EstadoPractica({ practica }) {
+  if (practica.sincronizacion === 'bloqueada') return <span className="text-danger">Sincronización detenida</span>;
+  if (practica.sincronizacion === 'pendiente') return <span className="text-body-secondary">Pendiente de sincronizar</span>;
+  return <span className="text-success">Sincronizado</span>;
+}
+
 export function ListaPracticas({ equipo, puedeGuardar }) {
   return (
     <section className="mt-4 pt-3 border-top" aria-labelledby="practicas-titulo">
@@ -22,7 +28,7 @@ export function ListaPracticas({ equipo, puedeGuardar }) {
         <div className="table-responsive">
           <table className="table align-middle" aria-label="Prácticas del plantel">
             <thead>
-              <tr><th scope="col">Fecha y hora</th><th scope="col">Lugar</th><th scope="col">Presentes</th></tr>
+              <tr><th scope="col">Fecha y hora</th><th scope="col">Lugar</th><th scope="col">Presentes</th><th scope="col">Estado</th></tr>
             </thead>
             <tbody>
               {equipo.practicas.map(practica => (
@@ -30,6 +36,7 @@ export function ListaPracticas({ equipo, puedeGuardar }) {
                   <td>{fechaVisible(practica.fecha)} · {practica.hora.slice(0, 5)}</td>
                   <td><Link to={`/practicas/${practica.id}`}>{practica.lugar}</Link></td>
                   <td>{presentes(practica)} de {practica.asistencias.length}</td>
+                  <td><EstadoPractica practica={practica} /></td>
                 </tr>
               ))}
             </tbody>
@@ -56,7 +63,7 @@ function FormularioPractica({ equipo, practica, puedeGuardar, onGuardar, onCance
     if (guardandoRef.current || !puedeGuardar) return;
     const form = new FormData(event.currentTarget);
     const asistencias = jugadores.map(jugador => ({ jugador_id: jugador.id, presente: form.has(jugador.id) }));
-    const lugar = practica ? null : form.get('lugar').trim();
+    const lugar = practica?.lugar ?? form.get('lugar').trim();
     if (!practica && !lugar) {
       setError('Ingresá el lugar de la práctica.');
       return;
@@ -68,7 +75,9 @@ function FormularioPractica({ equipo, practica, puedeGuardar, onGuardar, onCance
     try {
       await onGuardar(equipo.id, {
         id, revision, lugar, asistencias,
-        fecha: form.get('fecha'), hora: form.get('hora'), duracion: form.get('duracion'),
+        fecha: practica?.fecha ?? form.get('fecha'),
+        hora: practica?.hora ?? `${form.get('hora')}:00`,
+        duracion: practica?.duracion ?? Number(form.get('duracion')),
       });
     } catch (error) {
       if (error.code === 'PT409') {
@@ -76,7 +85,7 @@ function FormularioPractica({ equipo, practica, puedeGuardar, onGuardar, onCance
       } else if (error.code === '23505') {
         setError('Este registro ya existe. Volvé al listado para consultarlo.');
       } else {
-        setError('No pudimos confirmar el guardado. Revisá la conexión y consultá el listado.');
+        setError('No se pudo guardar en este dispositivo. Volvé a intentar.');
       }
     } finally {
       guardandoRef.current = false;
@@ -87,7 +96,7 @@ function FormularioPractica({ equipo, practica, puedeGuardar, onGuardar, onCance
   return (
     <form onSubmit={enviar}>
       {error && <p role="alert" className="alert alert-danger">{error}</p>}
-      {!puedeGuardar && <p className="text-body-secondary">Conectate para guardar los cambios.</p>}
+      {!puedeGuardar && <p className="text-body-secondary">La práctica no está disponible para guardar cambios.</p>}
       <fieldset disabled={!puedeGuardar || guardando}>
         {!practica && (
           <div className="row g-3 mb-3">
@@ -150,6 +159,8 @@ export function DetallePractica({ equipo, practica, puedeGuardar, onGuardar, onA
       <Link to="/" className="d-inline-block mb-3">Volver a planteles</Link>
       <h1 className="h3">{practica.lugar}</h1>
       <p className="text-body-secondary">{equipo.nombre} · {fechaVisible(practica.fecha)} · {practica.hora.slice(0, 5)} · {practica.duracion} min</p>
+      <p role="status"><EstadoPractica practica={practica} /></p>
+      {practica.sincronizacion === 'bloqueada' && <p>Los cambios se conservan en este dispositivo y requieren revisión.</p>}
       {editando ? (
         <FormularioPractica equipo={equipo} practica={practica} puedeGuardar={puedeGuardar}
           onGuardar={async (...args) => { await onGuardar(...args); setEditando(false); }} onCancelar={regresarAlDetalle} />

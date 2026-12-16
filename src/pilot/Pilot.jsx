@@ -7,32 +7,63 @@ import { recoveryPath, sessionKey, signedOutKey, supabase } from './data';
 const isRecovery = window.location.pathname === recoveryPath;
 const token = isRecovery ? new URLSearchParams(window.location.search).get('token_hash') : null;
 if (token) window.history.replaceState(null, '', recoveryPath);
+const cuentaLocalKey = 'miplantel-asis10-cuenta-local';
+
+function leerCuentaLocal() {
+  if (localStorage.getItem(signedOutKey)) return null;
+  try {
+    return JSON.parse(localStorage.getItem(cuentaLocalKey));
+  } catch {
+    return null;
+  }
+}
+
+function recordarCuenta({ id, email }) {
+  const cuenta = { id, email };
+  localStorage.setItem(cuentaLocalKey, JSON.stringify(cuenta));
+  return cuenta;
+}
 
 function PilotAccount() {
   const [session, setSession] = useState(undefined);
   const [signingOut, setSigningOut] = useState(false);
+  const [cuentaLocal, setCuentaLocal] = useState(leerCuentaLocal);
+  const [conectado, setConectado] = useState(navigator.onLine);
 
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, current) => {
-      setSession(localStorage.getItem(signedOutKey) ? null : current);
+      const autorizada = localStorage.getItem(signedOutKey) ? null : current;
+      if (autorizada) setCuentaLocal(recordarCuenta(autorizada.user));
+      setSession(autorizada);
     });
     function syncSignOut(event) {
-      if (event.key === signedOutKey && event.newValue) setSession(null);
+      if (event.key === signedOutKey && event.newValue) {
+        setCuentaLocal(null);
+        setSession(null);
+      }
     }
+    const actualizarConexion = () => setConectado(navigator.onLine);
     window.addEventListener('storage', syncSignOut);
+    window.addEventListener('online', actualizarConexion);
+    window.addEventListener('offline', actualizarConexion);
     return () => {
       window.removeEventListener('storage', syncSignOut);
+      window.removeEventListener('online', actualizarConexion);
+      window.removeEventListener('offline', actualizarConexion);
       subscription.unsubscribe();
     };
   }, []);
 
   function completeSignIn(current) {
     localStorage.removeItem(signedOutKey);
+    setCuentaLocal(recordarCuenta(current.user));
     setSession(current);
   }
 
   async function signOut() {
     localStorage.setItem(signedOutKey, '1');
+    localStorage.removeItem(cuentaLocalKey);
+    setCuentaLocal(null);
     setSession(null);
     setSigningOut(true);
     try {
@@ -44,17 +75,18 @@ function PilotAccount() {
     }
   }
 
-  if (session === undefined) return <p role="status" className="text-center">Comprobando sesión…</p>;
-  if (!session) return <SignIn onSignIn={completeSignIn} signingOut={signingOut} />;
+  const cuenta = session?.user ?? (!conectado ? cuentaLocal : null);
+  if (!cuenta && session === undefined) return <p role="status" className="text-center">Comprobando sesión…</p>;
+  if (!cuenta) return <SignIn onSignIn={completeSignIn} signingOut={signingOut} />;
 
   return (
     <>
       <div className="mx-auto mb-3 d-flex flex-wrap gap-2 align-items-center justify-content-between" style={{ maxWidth: 680 }}>
-        <span className="text-break">{session.user.email}</span>
+        <span className="text-break">{cuenta.email}</span>
         <button type="button" className="btn btn-outline-secondary btn-sm" onClick={signOut}>Cerrar sesión</button>
       </div>
       <BrowserRouter>
-        <Planteles key={session.user.id} cuentaId={session.user.id} accessToken={session.access_token} />
+        <Planteles key={cuenta.id} cuentaId={cuenta.id} accessToken={session?.access_token} />
       </BrowserRouter>
     </>
   );

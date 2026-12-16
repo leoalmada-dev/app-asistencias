@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import Dexie from 'dexie';
+import { guardarDescarga } from './plantelesLocal';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
@@ -29,28 +29,20 @@ export function createRecoveryClient() {
   return localAuth({ storageKey: `${sessionKey}-recovery`, persistSession: false, autoRefreshToken: false });
 }
 
-const db = new Dexie('miPlantel-ASIS10');
-db.version(1).stores({ planteles: 'cuentaId' });
-
-export async function leerCopia(cuentaId) {
-  return (await db.planteles.get(cuentaId))?.equipos ?? null;
-}
-
 export async function descargarPlanteles(cuentaId, accessToken, signal) {
   const { data, error } = await supabase.rpc('mis_planteles')
     .setHeader('Authorization', `Bearer ${accessToken}`)
     .abortSignal(signal);
   if (error) throw error;
-  if (data?.cuenta_id !== cuentaId || !Array.isArray(data.equipos)) {
+  if (data?.cuenta_id !== cuentaId || !Array.isArray(data.equipos) || data.equipos.some(equipo => !Array.isArray(equipo.practicas))) {
     throw new Error('La descarga no corresponde a la cuenta abierta.');
   }
-  signal.throwIfAborted();
-  await db.planteles.put({ cuentaId, equipos: data.equipos });
-  return data.equipos;
+  await guardarDescarga(cuentaId, data.equipos, signal);
 }
 
-export async function guardarPractica(accessToken, equipoId, practica, signal) {
-  const { data, error } = await supabase.rpc('guardar_practica', {
+export function enviarPractica(accessToken, { id, equipoId, practica }, signal) {
+  return supabase.rpc('sincronizar_practica', {
+    p_operacion_id: id,
     p_id: practica.id,
     p_equipo_id: equipoId,
     p_revision: practica.revision ?? null,
@@ -61,6 +53,4 @@ export async function guardarPractica(accessToken, equipoId, practica, signal) {
     p_asistencias: practica.asistencias,
   }).setHeader('Authorization', `Bearer ${accessToken}`).abortSignal(signal);
 
-  if (error) throw error;
-  return data;
 }

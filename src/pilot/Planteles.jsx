@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router-dom';
-import { descargarPlanteles, guardarPractica, leerCopia } from './data';
+import { descargarPlanteles } from './data';
+import { guardarLocal, observarCopia } from './plantelesLocal';
 import { DetallePractica, ListaPracticas, NuevaPractica } from './Practicas';
+import { useSincronizacion } from './sincronizacion';
 
 export default function Planteles({ cuentaId, accessToken }) {
-  const [vista, setVista] = useState({ estado: 'cargando', equipos: null });
+  const [estado, setEstado] = useState('cargando');
+  const [equipos, setEquipos] = useState(undefined);
   const [equipoId, setEquipoId] = useState('');
   const [intento, setIntento] = useState(0);
   const [guardadaId, setGuardadaId] = useState(null);
@@ -13,6 +16,7 @@ export default function Planteles({ cuentaId, accessToken }) {
   const navigate = useNavigate();
   const detalleId = useMatch('/practicas/:id')?.params.id;
   const [params] = useSearchParams();
+  useSincronizacion(cuentaId, accessToken);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -21,23 +25,28 @@ export default function Planteles({ cuentaId, accessToken }) {
   }, []);
 
   useEffect(() => {
+    const subscription = observarCopia(cuentaId).subscribe({
+      next: setEquipos,
+      error: () => setEstado('error'),
+    });
+    return () => subscription.unsubscribe();
+  }, [cuentaId]);
+
+  useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    let copia = null;
 
     async function preparar() {
       try {
-        copia = await leerCopia(cuentaId);
-        if (signal.aborted) return;
-        if (!navigator.onLine) {
-          setVista({ estado: 'offline', equipos: copia });
+        if (!navigator.onLine || !accessToken) {
+          setEstado('offline');
           return;
         }
-        setVista({ estado: 'cargando', equipos: copia });
-        const equipos = await descargarPlanteles(cuentaId, accessToken, signal);
-        if (!signal.aborted) setVista({ estado: 'listo', equipos });
+        setEstado('cargando');
+        await descargarPlanteles(cuentaId, accessToken, signal);
+        if (!signal.aborted) setEstado('listo');
       } catch {
-        if (!signal.aborted) setVista({ estado: 'error', equipos: copia });
+        if (!signal.aborted) setEstado('error');
       }
     }
 
@@ -63,28 +72,25 @@ export default function Planteles({ cuentaId, accessToken }) {
 
   async function guardar(plantelId, practica) {
     const { signal } = sesion.current;
-    if (!navigator.onLine) throw new Error('El dispositivo está sin conexión.');
-    const id = await guardarPractica(accessToken, plantelId, practica, signal);
+    const id = await guardarLocal(cuentaId, plantelId, practica, signal);
     if (signal.aborted) return;
     setGuardadaId(id);
-    if (detalleId === id) actualizar();
-    else navigate(`/practicas/${id}`, { replace: true });
+    if (detalleId !== id) navigate(`/practicas/${id}`, { replace: true });
   }
 
-  const { estado, equipos } = vista;
-  const puedeGuardar = estado === 'listo';
   const equipoSeleccionado = equipos?.find(item => item.id === equipoId) ?? equipos?.[0];
   const nueva = detalleId === 'nueva';
   const equipo = !detalleId ? equipoSeleccionado : nueva
     ? equipos?.find(item => item.id === params.get('plantel'))
     : equipos?.find(item => item.practicas?.some(practica => practica.id === detalleId));
   const practica = nueva ? null : equipo?.practicas?.find(item => item.id === detalleId);
+  const puedeGuardar = Array.isArray(equipo?.practicas) && practica?.sincronizacion !== 'bloqueada';
 
   return (
     <section className="card shadow-sm border-0 p-4 mx-auto" style={{ maxWidth: 680 }}>
       {!detalleId && <h1 className="h3">Planteles</h1>}
       {estado === 'cargando' && <p role="status">Actualizando planteles y prácticas…</p>}
-      {!detalleId && estado === 'listo' && <p role="status" className="text-success">Listo para usar sin conexión</p>}
+      {!detalleId && estado === 'listo' && equipos && <p role="status" className="text-success">Listo para usar sin conexión</p>}
       {estado === 'offline' && <p role="status">{equipos ? 'Sin conexión. Mostrando la copia de este dispositivo.' : 'Conectate para descargar tus planteles por primera vez.'}</p>}
       {estado === 'error' && <div role="alert" className="alert alert-warning">
         <p>{equipos ? 'No se pudo actualizar la copia. Podés consultar los datos guardados en este dispositivo.' : 'No se completó la descarga de planteles.'}</p>
@@ -92,10 +98,11 @@ export default function Planteles({ cuentaId, accessToken }) {
       </div>}
       {detalleId ? (
         <>
-          {guardadaId === detalleId && equipo && <p role="status" className="text-success">Cambios guardados.</p>}
+          {guardadaId === detalleId && practica?.sincronizacion === 'pendiente' && <p role="status">Guardado en este dispositivo.</p>}
           {practica && <DetallePractica key={practica.id} {...{ equipo, practica, puedeGuardar }} onGuardar={guardar} onActualizar={actualizar} />}
           {nueva && equipo && <NuevaPractica key={equipo.id} {...{ equipo, puedeGuardar }} onGuardar={guardar} onCancelar={() => navigate('/')} />}
-          {!equipo && estado !== 'cargando' && <>
+          {!equipo && guardadaId === detalleId && <p role="status">Abriendo la práctica…</p>}
+          {!equipo && equipos !== undefined && guardadaId !== detalleId && estado !== 'cargando' && <>
             <p>La práctica o el plantel no está disponible para esta cuenta.</p>
             <Link to="/">Volver a planteles</Link>
           </>}
