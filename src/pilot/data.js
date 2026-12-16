@@ -48,3 +48,19 @@ export async function descargarPlanteles(cuentaId, accessToken, signal) {
   await db.planteles.put({ cuentaId, equipos: data.equipos });
   return data.equipos;
 }
+
+export async function guardarPractica(accessToken, equipoId, practica, signal) {
+  const { data, error } = await supabase.rpc('guardar_practica', {
+    p_id: practica.id,
+    p_equipo_id: equipoId,
+    p_revision: practica.revision ?? null,
+    p_fecha: practica.fecha ?? null,
+    p_hora: practica.hora ?? null,
+    p_lugar: practica.lugar ?? null,
+    p_duracion: practica.duracion ?? null,
+    p_asistencias: practica.asistencias,
+  }).setHeader('Authorization', `Bearer ${accessToken}`).abortSignal(signal);
+
+  if (error) throw error;
+  return data;
+}

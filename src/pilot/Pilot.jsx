@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { BrowserRouter } from 'react-router-dom';
 import { ResetPassword, SignIn } from './AccountForms';
 import Planteles from './Planteles';
 import { recoveryPath, sessionKey, signedOutKey, supabase } from './data';
@@ -52,7 +53,9 @@ function PilotAccount() {
         <span className="text-break">{session.user.email}</span>
         <button type="button" className="btn btn-outline-secondary btn-sm" onClick={signOut}>Cerrar sesión</button>
       </div>
-      <Planteles key={session.user.id} cuentaId={session.user.id} accessToken={session.access_token} />
+      <BrowserRouter>
+        <Planteles key={session.user.id} cuentaId={session.user.id} accessToken={session.access_token} />
+      </BrowserRouter>
     </>
   );
 }

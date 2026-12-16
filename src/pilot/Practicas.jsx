@@ -1,0 +1,177 @@
+import { useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+
+function fechaVisible(fecha) {
+  return fecha.split('-').reverse().join('/');
+}
+
+function presentes(practica) {
+  return practica.asistencias.filter(asistencia => asistencia.presente).length;
+}
+
+export function ListaPracticas({ equipo, puedeGuardar }) {
+  return (
+    <section className="mt-4 pt-3 border-top" aria-labelledby="practicas-titulo">
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <h2 id="practicas-titulo" className="h5 mb-0">Prácticas</h2>
+        {puedeGuardar && <Link to={`/practicas/nueva?plantel=${equipo.id}`} className="btn btn-primary btn-sm">Nueva práctica</Link>}
+      </div>
+      {!equipo.practicas && <p>Conectate para descargar las prácticas de este plantel.</p>}
+      {equipo.practicas?.length === 0 && <p>Este plantel todavía no tiene prácticas.</p>}
+      {equipo.practicas?.length > 0 && (
+        <div className="table-responsive">
+          <table className="table align-middle" aria-label="Prácticas del plantel">
+            <thead>
+              <tr><th scope="col">Fecha y hora</th><th scope="col">Lugar</th><th scope="col">Presentes</th></tr>
+            </thead>
+            <tbody>
+              {equipo.practicas.map(practica => (
+                <tr key={practica.id}>
+                  <td>{fechaVisible(practica.fecha)} · {practica.hora.slice(0, 5)}</td>
+                  <td><Link to={`/practicas/${practica.id}`}>{practica.lugar}</Link></td>
+                  <td>{presentes(practica)} de {practica.asistencias.length}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function FormularioPractica({ equipo, practica, puedeGuardar, onGuardar, onCancelar }) {
+  const [id] = useState(() => practica?.id ?? crypto.randomUUID());
+  const [revision] = useState(practica?.revision);
+  const [presentesIniciales] = useState(() => new Set(practica?.asistencias.filter(item => item.presente).map(item => item.jugador_id)));
+  const [jugadores] = useState(() => practica
+    ? equipo.jugadores.filter(jugador => practica.asistencias.some(asistencia => asistencia.jugador_id === jugador.id))
+    : equipo.jugadores);
+  const guardandoRef = useRef(false);
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState('');
+
+  async function enviar(event) {
+    event.preventDefault();
+    if (guardandoRef.current || !puedeGuardar) return;
+    const form = new FormData(event.currentTarget);
+    const asistencias = jugadores.map(jugador => ({ jugador_id: jugador.id, presente: form.has(jugador.id) }));
+    const lugar = practica ? null : form.get('lugar').trim();
+    if (!practica && !lugar) {
+      setError('Ingresá el lugar de la práctica.');
+      return;
+    }
+
+    guardandoRef.current = true;
+    setGuardando(true);
+    setError('');
+    try {
+      await onGuardar(equipo.id, {
+        id, revision, lugar, asistencias,
+        fecha: form.get('fecha'), hora: form.get('hora'), duracion: form.get('duracion'),
+      });
+    } catch (error) {
+      if (error.code === 'PT409') {
+        setError('La práctica cambió. Volvé al detalle y abrí nuevamente la edición.');
+      } else if (error.code === '23505') {
+        setError('Este registro ya existe. Volvé al listado para consultarlo.');
+      } else {
+        setError('No pudimos confirmar el guardado. Revisá la conexión y consultá el listado.');
+      }
+    } finally {
+      guardandoRef.current = false;
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <form onSubmit={enviar}>
+      {error && <p role="alert" className="alert alert-danger">{error}</p>}
+      {!puedeGuardar && <p className="text-body-secondary">Conectate para guardar los cambios.</p>}
+      <fieldset disabled={!puedeGuardar || guardando}>
+        {!practica && (
+          <div className="row g-3 mb-3">
+            <div className="col-sm-6">
+              <label htmlFor="fecha-practica" className="form-label">Fecha</label>
+              <input id="fecha-practica" name="fecha" type="date" className="form-control" required />
+            </div>
+            <div className="col-sm-6">
+              <label htmlFor="hora-practica" className="form-label">Hora</label>
+              <input id="hora-practica" name="hora" type="time" className="form-control" required />
+            </div>
+            <div className="col-sm-8">
+              <label htmlFor="lugar-practica" className="form-label">Lugar</label>
+              <input id="lugar-practica" name="lugar" className="form-control" maxLength={120} required />
+            </div>
+            <div className="col-sm-4">
+              <label htmlFor="duracion-practica" className="form-label">Duración (minutos)</label>
+              <input id="duracion-practica" name="duracion" type="number" min="1" max="1440" step="1" defaultValue="60" className="form-control" required />
+            </div>
+          </div>
+        )}
+        <fieldset className="mb-3">
+          <legend className="h6">Asistencia</legend>
+          {!jugadores.length && <p>Este plantel no tiene jugadores disponibles.</p>}
+          {jugadores.map(jugador => (
+            <div className="form-check" key={jugador.id}>
+              <input className="form-check-input" type="checkbox" id={`asistencia-${jugador.id}`} name={jugador.id}
+                defaultChecked={presentesIniciales.has(jugador.id)} />
+              <label className="form-check-label" htmlFor={`asistencia-${jugador.id}`}>{jugador.nombre} presente</label>
+            </div>
+          ))}
+        </fieldset>
+        <button type="submit" className="btn btn-primary">{practica ? 'Guardar asistencia' : 'Guardar práctica'}</button>
+      </fieldset>
+      <button type="button" className="btn btn-link px-0 mt-2" disabled={guardando} onClick={onCancelar}>Cancelar</button>
+      {guardando && <p role="status">Guardando…</p>}
+    </form>
+  );
+}
+
+export function NuevaPractica({ equipo, puedeGuardar, onGuardar, onCancelar }) {
+  return (
+    <>
+      <h1 className="h3">Nueva práctica</h1>
+      <p className="text-body-secondary">{equipo.nombre}</p>
+      <FormularioPractica {...{ equipo, puedeGuardar, onGuardar, onCancelar }} />
+    </>
+  );
+}
+
+export function DetallePractica({ equipo, practica, puedeGuardar, onGuardar, onActualizar }) {
+  const [editando, setEditando] = useState(false);
+  const regresarAlDetalle = () => {
+    setEditando(false);
+    onActualizar();
+  };
+
+  return (
+    <>
+      <Link to="/" className="d-inline-block mb-3">Volver a planteles</Link>
+      <h1 className="h3">{practica.lugar}</h1>
+      <p className="text-body-secondary">{equipo.nombre} · {fechaVisible(practica.fecha)} · {practica.hora.slice(0, 5)} · {practica.duracion} min</p>
+      {editando ? (
+        <FormularioPractica equipo={equipo} practica={practica} puedeGuardar={puedeGuardar}
+          onGuardar={async (...args) => { await onGuardar(...args); setEditando(false); }} onCancelar={regresarAlDetalle} />
+      ) : (
+        <>
+          <h2 className="h5">Asistencia</h2>
+          <p>{presentes(practica)} de {practica.asistencias.length} presentes</p>
+          <ul aria-label="Asistencia de la práctica" className="list-group list-group-flush mb-3">
+            {equipo.jugadores.map(jugador => {
+              const asistencia = practica.asistencias.find(item => item.jugador_id === jugador.id);
+              return asistencia && (
+                <li key={jugador.id} className="list-group-item px-0 d-flex justify-content-between">
+                  {jugador.nombre} <span>{asistencia.presente ? 'Presente' : 'Ausente'}</span>
+                </li>
+              );
+            })}
+          </ul>
+          {puedeGuardar && practica.asistencias.length > 0 && (
+            <button type="button" className="btn btn-outline-primary" onClick={() => setEditando(true)}>Corregir asistencia</button>
+          )}
+        </>
+      )}
+    </>
+  );
+}
