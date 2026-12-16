@@ -1,0 +1,37 @@
+{
+  "project_id": "asis10-minimeta1",
+  "api": {
+    "enabled": true,
+    "port": 42811,
+    "schemas": ["public"],
+    "auto_expose_new_tables": false
+  },
+  "db": {
+    "port": 42812,
+    "shadow_port": 42819,
+    "major_version": 17,
+    "seed": { "enabled": false }
+  },
+  "studio": { "enabled": false },
+  "local_smtp": { "enabled": true, "port": 42814 },
+  "realtime": { "enabled": false },
+  "storage": { "enabled": false },
+  "edge_runtime": { "enabled": false },
+  "analytics": { "enabled": false },
+  "auth": {
+    "enabled": true,
+    "site_url": "http://127.0.0.1:42810",
+    "additional_redirect_urls": ["http://127.0.0.1:42810/restablecer"],
+    "enable_signup": false,
+    "minimum_password_length": 8,
+    "email": {
+      "enabled": true,
+      "template": {
+        "recovery": {
+          "subject": "Restablecer contraseña de miPlantel",
+          "content_path": "./supabase/templates/recovery.html"
+        }
+      }
+    }
+  }
+}
