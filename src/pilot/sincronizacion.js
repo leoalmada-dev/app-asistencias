@@ -1,12 +1,13 @@
 import { useEffect } from 'react';
 import { liveQuery } from 'dexie';
+import { estadoConexion, observarConexion } from './conexion';
 import { enviarPractica } from './data';
 import { confirmarLocal, leerOperaciones, marcarBloqueada } from './plantelesLocal';
 
 async function enviarPendientes(operaciones, accessToken, signal) {
   const bloqueadas = new Set(operaciones.filter(item => item.bloqueada).map(item => item.practicaId));
   for (const operacion of operaciones) {
-    if (signal.aborted || !navigator.onLine) return;
+    if (signal.aborted || estadoConexion() !== 'online') return;
     if (bloqueadas.has(operacion.practicaId)) continue;
     const { data, error, status } = await enviarPractica(accessToken, operacion, signal);
     if (signal.aborted) return;
@@ -23,25 +24,31 @@ async function enviarPendientes(operaciones, accessToken, signal) {
   }
 }
 
-export function useSincronizacion(cuentaId, accessToken) {
+export function useSincronizacion(cuentaId, obtenerToken) {
   useEffect(() => {
-    if (!accessToken) return;
-    const controller = new AbortController();
+    let montada = true;
     let pendientes = false;
-    let enCurso = false;
-    let sesionVencida = false;
+    let envio = null;
+    let tokenRechazado;
 
     async function sincronizar() {
-      if (enCurso || !pendientes || sesionVencida || !navigator.onLine || controller.signal.aborted) return;
-      enCurso = true;
+      const token = obtenerToken(cuentaId);
+      if (!montada || envio || !pendientes || !token || token === tokenRechazado || estadoConexion() !== 'online') return;
+      envio = new AbortController();
       try {
-        sesionVencida = await enviarPendientes(await leerOperaciones(cuentaId), accessToken, controller.signal) === 'sesion';
+        const resultado = await enviarPendientes(await leerOperaciones(cuentaId), token, envio.signal);
+        if (resultado === 'sesion') tokenRechazado = token;
       } catch {
         // A failed send or local confirmation leaves the original operation available for retry.
       } finally {
-        enCurso = false;
+        envio = null;
       }
     }
+
+    const dejarDeObservar = observarConexion(() => {
+      if (estadoConexion() !== 'online') envio?.abort();
+      else sincronizar();
+    });
 
     const subscription = liveQuery(() => leerOperaciones(cuentaId)).subscribe({
       next(operaciones) {
@@ -53,14 +60,14 @@ export function useSincronizacion(cuentaId, accessToken) {
       },
     });
     const timer = window.setInterval(sincronizar, 5000);
-    window.addEventListener('online', sincronizar);
     window.addEventListener('focus', sincronizar);
     return () => {
-      controller.abort();
+      montada = false;
+      envio?.abort();
+      dejarDeObservar();
       subscription.unsubscribe();
       window.clearInterval(timer);
-      window.removeEventListener('online', sincronizar);
       window.removeEventListener('focus', sincronizar);
     };
-  }, [cuentaId, accessToken]);
+  }, [cuentaId, obtenerToken]);
 }
