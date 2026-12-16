@@ -1,7 +1,48 @@
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// https://vite.dev/config/
+function integrity(content) {
+  return `sha256-${createHash('sha256').update(content).digest('base64')}`
+}
+
+function offlineApp() {
+  return {
+    name: 'offline-app',
+    apply: 'build',
+    enforce: 'post',
+    generateBundle: {
+      order: 'post',
+      handler(_, bundle) {
+        const worker = readFileSync(new URL('./src/service-worker.js', import.meta.url), 'utf8')
+        // Vite copies the favicon and navbar logo from public/ without bundling them.
+        const publicFiles = ['002-negocio-1.svg', '002-negocio-1.png']
+        const buildFiles = Object.keys(bundle).sort().map(file => {
+          const output = bundle[file]
+          return [file, integrity(output.type === 'chunk' ? output.code : output.source)]
+        })
+        for (const file of publicFiles) {
+          const content = readFileSync(new URL(`./public/${file}`, import.meta.url))
+          buildFiles.push([file, integrity(content)])
+        }
+        const manifest = JSON.stringify(buildFiles)
+        const version = createHash('sha256').update(worker).update(manifest).digest('hex')
+
+        this.emitFile({
+          type: 'asset',
+          fileName: 'sw.js',
+          source: [
+            `const BUILD_VERSION = ${JSON.stringify(version)};`,
+            `const BUILD_FILES = ${manifest};`,
+            worker,
+          ].join('\n'),
+        })
+      },
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), offlineApp()],
 })
