@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router-dom';
 import { descargarPlanteles } from './data';
 import { elegirVersion, guardarLocal, observarCopia } from './plantelesLocal';
-import { DetallePractica, ListaPracticas, NuevaPractica } from './Practicas';
+import GestionPlantel from './GestionPlantel';
+import { DetallePractica, NuevaPractica } from './Practicas';
 import { useSincronizacion } from './sincronizacion';
 
 export default function Planteles({ cuentaId, conexion, conSesion, obtenerToken }) {
@@ -112,23 +113,8 @@ export default function Planteles({ cuentaId, conexion, conSesion, obtenerToken 
             <Link to="/">Volver a planteles</Link>
           </>}
         </>
-      ) : <>
-      {equipos?.length === 0 && <p>Esta cuenta no tiene planteles.</p>}
-      {equipo && <>
-        <label className="form-label" htmlFor="plantel">Elegí un plantel</label>
-        <select id="plantel" className="form-select" value={equipo.id} onChange={event => setEquipoId(event.target.value)}>
-          {equipos.map(item => <option value={item.id} key={item.id}>{item.nombre}</option>)}
-        </select>
-        <div className="mt-4">
-          <h2 className="h5">{equipo.nombre}</h2>
-          <p className="text-body-secondary">Fútbol {equipo.modalidad}</p>
-          {equipo.jugadores.length ? <ul aria-label="Jugadores" className="list-group list-group-flush">
-            {equipo.jugadores.map(jugador => <li className="list-group-item px-0" key={jugador.id}>{jugador.nombre}</li>)}
-          </ul> : <p>Este plantel no tiene jugadores.</p>}
-        </div>
-        <ListaPracticas {...{ equipo, puedeGuardar }} />
-      </>}
-      </>}
+      ) : equipos && <GestionPlantel {...{ cuentaId, equipos, equipo, obtenerToken, puedeGuardar }}
+        seleccionar={setEquipoId} habilitado={!sinConexion && conSesion} />}
     </section>
   );
 }

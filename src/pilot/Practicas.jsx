@@ -73,16 +73,18 @@ function FormularioPractica({ equipo, practica, puedeGuardar, onGuardar, onCance
   const [id] = useState(() => practica?.id ?? crypto.randomUUID());
   const [revision] = useState(practica?.revision);
   const [base] = useState(() => practica ? { notas: practica.notas ?? '', asistencias: practica.asistencias } : null);
-  const [jugadores] = useState(() => practica
+  const [jugadores, setJugadores] = useState(() => practica
     ? equipo.jugadores.filter(jugador => practica.asistencias.some(asistencia => asistencia.jugador_id === jugador.id))
     : equipo.jugadores);
+  // This pilot only adds players. An edit keeps the practice’s original attendance list.
+  const cambioPlantel = !practica && equipo.jugadores.length !== jugadores.length;
   const guardandoRef = useRef(false);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
 
   async function enviar(event) {
     event.preventDefault();
-    if (guardandoRef.current || !puedeGuardar) return;
+    if (guardandoRef.current || !puedeGuardar || cambioPlantel) return;
     const form = new FormData(event.currentTarget);
     const asistencias = jugadores.map(jugador => {
       const presente = form.has(jugador.id);
@@ -153,7 +155,11 @@ function FormularioPractica({ equipo, practica, puedeGuardar, onGuardar, onCance
           {jugadores.map(jugador => <EditarAsistencia key={jugador.id} jugador={jugador}
             inicial={base?.asistencias.find(asistencia => asistencia.jugador_id === jugador.id)} />)}
         </fieldset>
-        <button type="submit" className="btn btn-primary">{practica ? 'Guardar cambios' : 'Guardar práctica'}</button>
+        {cambioPlantel && <div className="alert alert-warning" role="alert">
+          <p>Se agregaron jugadores al plantel. Actualizá la lista y revisá su asistencia antes de guardar.</p>
+          <button type="button" className="btn btn-outline-dark btn-sm" onClick={() => setJugadores(equipo.jugadores)}>Actualizar jugadores</button>
+        </div>}
+        <button type="submit" disabled={cambioPlantel} className="btn btn-primary">{practica ? 'Guardar cambios' : 'Guardar práctica'}</button>
       </fieldset>
       <button type="button" className="btn btn-link px-0 mt-2" disabled={guardando} onClick={onCancelar}>Cancelar</button>
       {guardando && <p role="status">Guardando…</p>}
