@@ -72,3 +72,12 @@ export function enviarPractica(accessToken, { id, equipoId, practica, resolucion
     p_contexto: contexto,
   }, signal);
 }
+
+export async function enviarAlta(accessToken, alta, signal) {
+  const { id, nombre, modalidad, equipoId } = alta;
+  const { data, error } = equipoId
+    ? await rpc('incorporar_jugador', accessToken, { p_id: id, p_equipo_id: equipoId, p_nombre: nombre }, signal)
+    : await rpc('crear_plantel', accessToken, { p_id: id, p_nombre: nombre, p_modalidad: modalidad }, signal);
+  if (error) throw error;
+  if (data !== id) throw new Error('No se confirmó el alta.');
+}

@@ -56,19 +56,27 @@ export function observarCopia(cuentaId) {
   }));
 }
 
+function porNombre(a, b) {
+  return a.nombre.localeCompare(b.nombre, 'es') || a.id.localeCompare(b.id);
+}
+
 export function guardarDescarga(cuentaId, equipos, signal) {
   return db.transaction('rw', db.planteles, async () => {
     const anterior = await db.planteles.get(cuentaId);
     const equiposAnteriores = new Map(anterior?.equipos.map(equipo => [equipo.id, equipo]));
     // A read sent before a write can return later. There are no remote deletions in this pilot.
-    const nuevosEquipos = equipos.map(equipo => {
-      const copia = equiposAnteriores.get(equipo.id)?.practicas ?? [];
+    for (const equipo of equipos) {
+      const previo = equiposAnteriores.get(equipo.id);
+      const jugadores = new Map(previo?.jugadores.map(jugador => [jugador.id, jugador]));
+      for (const jugador of equipo.jugadores) jugadores.set(jugador.id, jugador);
+      const copia = previo?.practicas ?? [];
       const practicas = new Map(copia.map(practica => [practica.id, practica]));
       for (const practica of equipo.practicas) {
         if (practica.revision >= (practicas.get(practica.id)?.revision ?? 0)) practicas.set(practica.id, practica);
       }
-      return { ...equipo, practicas: ordenar(practicas) };
-    });
+      equiposAnteriores.set(equipo.id, { ...equipo, jugadores: [...jugadores.values()].sort(porNombre), practicas: ordenar(practicas) });
+    }
+    const nuevosEquipos = [...equiposAnteriores.values()].sort(porNombre);
     signal.throwIfAborted();
     await db.planteles.put({ cuentaId, equipos: nuevosEquipos });
   });
