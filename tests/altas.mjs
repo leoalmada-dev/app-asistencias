@@ -73,3 +73,34 @@ const norte = (await planteles(a)).filter(item => item.id === equipo.p_id);
 assert.deepEqual(norte, [{ id: equipo.p_id, nombre: 'Norte', modalidad: 7,
   jugadores: [{ id: jugador.p_id, nombre: 'Ana' }], practicas: [] }]);
 console.log('PASS RLS, DML directo denegado, colisiones entre cuentas y planteles sin sobrescritura', equipo.p_id);
+
+// The practice must reference the complete current roster exactly once on creation.
+const sync = 'rpc/sincronizar_version_practica';
+const asistencia = { jugador_id: jugador.p_id, presente: true, motivo: '' };
+const practica = {
+  p_operacion_id: randomUUID(), p_id: randomUUID(), p_equipo_id: equipo.p_id, p_revision: null,
+  p_fecha: '2026-12-17', p_hora: '18:30', p_lugar: 'Cancha', p_duracion: 60,
+  p_asistencias: [asistencia], p_contexto: { notas: '', base: null },
+};
+const otraSesion = await login(env.TEST_EMAIL_A, env.TEST_PASSWORD_A);
+assert.deepEqual((await planteles(otraSesion)).find(item => item.id === equipo.p_id), norte[0]);
+await rest(b, sync, practica, 403);
+await rest(a, sync, { ...practica, p_equipo_id: otro.p_id }, 400);
+await rest(a, sync, { ...practica, p_asistencias: [asistencia, asistencia] }, 400);
+const aplicada = await rest(otraSesion, sync, practica);
+assert.equal(aplicada.estado, 'aplicada');
+assert.equal(aplicada.revision, 1);
+await rest(a, sumar, { ...jugador, p_id: randomUUID(), p_nombre: 'Bea' });
+assert.deepEqual(await rest(a, sync, practica), aplicada);
+await rest(a, sync, { ...practica, p_id: randomUUID(), p_operacion_id: randomUUID() }, 400);
+const edicion = { ...practica, p_operacion_id: randomUUID(), p_revision: 1,
+  p_asistencias: [{ ...asistencia, presente: false, motivo: 'Estudio' }] };
+await rest(b, sync, edicion, 403);
+const editada = await rest(a, sync, edicion);
+assert.equal(editada.revision, 2);
+assert.deepEqual(editada.practica.asistencias, edicion.p_asistencias);
+assert.deepEqual((await planteles(otraSesion)).find(item => item.id === equipo.p_id).practicas, [editada.practica]);
+for (const tabla of ['practicas?id', 'asistencias_practica?practica_id']) {
+  assert.deepEqual(await rest(b, tabla + '=eq.' + practica.p_id, undefined, 200, 'GET'), []);
+}
+console.log('PASS segunda sesión, práctica y replay, rechazo de lista incompleta, repetida o ajena, edición histórica y RLS');

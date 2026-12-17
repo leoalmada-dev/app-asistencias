@@ -1,6 +1,7 @@
 -- The UUID identifies one immutable creation, including retries after a lost response.
+-- Both the primary key and the composite unique key can race. Handle either, then verify the entire row.
 -- Keep the existing RLS reads and table grants. Only these RPCs can create rows for a coach.
-create function public.crear_plantel(p_id uuid, p_nombre text, p_modalidad integer)
+create or replace function public.crear_plantel(p_id uuid, p_nombre text, p_modalidad integer)
 returns uuid language plpgsql security definer set search_path = ''
 as $$
 declare
@@ -17,7 +18,7 @@ begin
 
   insert into public.equipos (id, cuenta_id, nombre, modalidad)
   values (p_id, v_cuenta, v_nombre, p_modalidad)
-  on conflict (id) do nothing;
+  on conflict do nothing;
 
   -- A separate statement sees the winning concurrent insert under READ COMMITTED.
   if not found and not exists (
@@ -30,7 +31,7 @@ begin
 end;
 $$;
 
-create function public.incorporar_jugador(p_id uuid, p_equipo_id uuid, p_nombre text)
+create or replace function public.incorporar_jugador(p_id uuid, p_equipo_id uuid, p_nombre text)
 returns uuid language plpgsql security definer set search_path = ''
 as $$
 declare
@@ -48,7 +49,7 @@ begin
 
   insert into public.jugadores (id, cuenta_id, equipo_id, nombre)
   values (p_id, v_cuenta, p_equipo_id, v_nombre)
-  on conflict (id) do nothing;
+  on conflict do nothing;
 
   if not found and not exists (
     select 1 from public.jugadores where id = p_id and cuenta_id = v_cuenta
