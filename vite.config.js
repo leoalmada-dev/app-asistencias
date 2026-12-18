@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
+import { cwd } from 'node:process'
+import { configuracionCuenta } from './src/cuenta/configuracion.js'
 import react from '@vitejs/plugin-react'
 
 function integrity(content) {
@@ -43,6 +45,15 @@ function offlineApp() {
   }
 }
 
-export default defineConfig({
-  plugins: [react(), offlineApp()],
+export default defineConfig(({ mode }) => {
+  if (!['development', 'validation', 'production'].includes(mode)) {
+    throw new Error('Usá development, validation o production para compilar miPlantel.')
+  }
+  if (mode === 'validation') {
+    const env = loadEnv(mode, cwd())
+    if (!configuracionCuenta(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_PUBLISHABLE_KEY)) {
+      throw new Error('La validación requiere una URL segura y una clave publicable de Supabase.')
+    }
+  }
+  return { plugins: [react(), offlineApp()] }
 })

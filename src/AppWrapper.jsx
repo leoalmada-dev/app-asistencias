@@ -1,22 +1,9 @@
-import { useEffect, useState } from "react";
-import { obtenerEquipos } from "./hooks/useDB";
+import Layout from "./components/Layout";
 import { useEquipo } from "./context/EquipoContext";
 import Equipos from "./pages/Equipos";
 
 function AppWrapper({ children }) {
-  const [equipos, setEquipos] = useState([]);
-  const { equipoId, setEquipoId } = useEquipo();
-
-  useEffect(() => {
-    obtenerEquipos().then((lista) => {
-      setEquipos(lista);
-
-      // Si no hay equipo seleccionado, pero existen equipos, seleccioná el primero
-      if (!equipoId && lista.length > 0) {
-        setEquipoId(lista[0].id);
-      }
-    });
-  }, [equipoId, setEquipoId]);
+  const { equipos, equipoId, setEquipoId } = useEquipo();
 
   // Si no hay equipos, forzá al usuario a crearlos
   if (equipos.length === 0) {
@@ -28,7 +15,7 @@ function AppWrapper({ children }) {
     );
   }
 
-  return <>{children}</>;
+  return <Layout local={{ equipos, equipoId, setEquipoId }}>{children}</Layout>;
 }
 
 export default AppWrapper;

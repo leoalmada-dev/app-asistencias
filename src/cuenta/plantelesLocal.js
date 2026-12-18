@@ -1,6 +1,7 @@
 import Dexie, { liveQuery } from 'dexie';
+import { espacio } from './entorno';
 
-const db = new Dexie('miPlantel-ASIS10');
+const db = new Dexie(espacio);
 db.version(1).stores({ planteles: 'cuentaId' });
 db.version(2).stores({ operaciones: '++orden, cuentaId, [cuentaId+practicaId], &id' });
 // Reassess operations that the previous version could only stop on a stale revision.
@@ -64,7 +65,7 @@ export function guardarDescarga(cuentaId, equipos, signal) {
   return db.transaction('rw', db.planteles, async () => {
     const anterior = await db.planteles.get(cuentaId);
     const equiposAnteriores = new Map(anterior?.equipos.map(equipo => [equipo.id, equipo]));
-    // A read sent before a write can return later. There are no remote deletions in this pilot.
+    // A read sent before a write can return later. There are no remote deletions in the account API.
     for (const equipo of equipos) {
       const previo = equiposAnteriores.get(equipo.id);
       const jugadores = new Map(previo?.jugadores.map(jugador => [jugador.id, jugador]));

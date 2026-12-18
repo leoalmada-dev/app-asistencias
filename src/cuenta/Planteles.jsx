@@ -1,21 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, Route, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router-dom';
 import { descargarPlanteles } from './data';
 import { elegirVersion, guardarLocal, observarCopia } from './plantelesLocal';
+import SelectorEquipo from '../components/SelectorEquipo';
+import RutasPlantel from '../RutasPlantel';
+import { espacio } from './entorno';
 import GestionPlantel from './GestionPlantel';
-import { DetallePractica, NuevaPractica } from './Practicas';
+import { DetallePractica, ListaPracticas, NuevaPractica } from './Practicas';
 import { useSincronizacion } from './sincronizacion';
 
 export default function Planteles({ cuentaId, conexion, conSesion, obtenerToken }) {
   const [estado, setEstado] = useState('cargando');
   const [equipos, setEquipos] = useState(undefined);
-  const [equipoId, setEquipoId] = useState('');
+  const seleccion = espacio + ':plantel:' + cuentaId;
+  const [equipoId, setEquipoId] = useState(() => sessionStorage.getItem(seleccion));
   const [intento, setIntento] = useState(0);
   const [guardadaId, setGuardadaId] = useState(null);
   const sesion = useRef(null);
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const detalleId = useMatch('/practicas/:id')?.params.id;
+  const detalleId = useMatch('/entrenamientos/:id')?.params.id;
+  const anterior = useMatch('/practicas/:id');
   const [params] = useSearchParams();
   useSincronizacion(cuentaId, obtenerToken);
 
@@ -82,7 +87,7 @@ export default function Planteles({ cuentaId, conexion, conSesion, obtenerToken 
     const id = await guardarLocal(cuentaId, plantelId, practica, signal);
     if (signal.aborted) return;
     setGuardadaId(id);
-    if (detalleId !== id) navigate(`/practicas/${id}`, { replace: true });
+    if (detalleId !== id) navigate(`/entrenamientos/${id}`, { replace: true });
   }
 
   const equipoSeleccionado = equipos?.find(item => item.id === equipoId) ?? equipos?.[0];
@@ -93,32 +98,58 @@ export default function Planteles({ cuentaId, conexion, conSesion, obtenerToken 
   const practica = nueva ? null : equipo?.practicas?.find(item => item.id === detalleId);
   const puedeGuardar = Array.isArray(equipo?.practicas) && practica?.sincronizacion !== 'bloqueada' && !practica?.conflicto;
   const sinConexion = conexion !== 'online';
-  const estadoVisible = sinConexion
-    ? equipos ? 'Sin conexión. Mostrando la copia de este dispositivo.' : 'Conectate para descargar tus planteles por primera vez.'
-    : equipos && !detalleId ? 'Listo para usar sin conexión' : '';
+  const idVisible = equipo?.id;
+  useEffect(() => {
+    if (idVisible) {
+      setEquipoId(idVisible);
+      sessionStorage.setItem(seleccion, idVisible);
+    }
+  }, [seleccion, idVisible]);
+
+  const detalle = <>
+    {practica && <DetallePractica key={practica.id} {...{ equipo, practica, puedeGuardar }} onGuardar={guardar} onActualizar={actualizar}
+      onElegir={(id, reciboId, elegir) => elegirVersion(cuentaId, id, reciboId, elegir, sesion.current.signal)} />}
+    {nueva && equipo && <NuevaPractica key={equipo.id} equipo={equipo} puedeGuardar={puedeGuardar && equipo.jugadores.length > 0}
+      onGuardar={guardar} onCancelar={() => navigate('/entrenamientos')} />}
+    {!equipo && guardadaId === detalleId && <p role="status">Abriendo la práctica…</p>}
+    {!equipo && guardadaId !== detalleId && (sinConexion || estado !== 'cargando') && <>
+      <p>La práctica o el plantel no está disponible para esta cuenta.</p>
+      <Link to="/">Volver a planteles</Link>
+    </>}
+  </>;
+
+  const selector = equipo
+    ? <SelectorEquipo equipos={equipos} equipoId={equipo.id} seleccionar={setEquipoId} />
+    : <p><Link to="/">Creá tu primer plantel</Link> para empezar.</p>;
 
   return (
-    <section className="card shadow-sm border-0 p-4 mx-auto" style={{ maxWidth: 680 }}>
-      {!detalleId && <h1 className="h3">Planteles</h1>}
-      <p role="status" className={sinConexion ? 'text-body-secondary' : 'text-success'} style={{ minHeight: '1.5rem' }}>{estadoVisible}</p>
+    <section className="mx-auto">
+      {sinConexion && <p role="status" className="alert alert-secondary">
+        {equipos ? 'Sin conexión. Mostrando la copia de este dispositivo.' : 'Conectate para descargar tus planteles por primera vez.'}
+      </p>}
       {!sinConexion && !equipos && conSesion && estado === 'cargando' && <p role="status">Preparando la copia de planteles…</p>}
-      {!sinConexion && !equipos && estado === 'error' && <div role="alert" className="alert alert-warning">
-        <p>No se completó la descarga de planteles.</p>
-        <button type="button" className="btn btn-outline-dark btn-sm" onClick={actualizar}>Reintentar</button>
+      {!sinConexion && estado === 'error' && <div role="alert" className="alert alert-warning">
+        <p>No se completó la descarga de planteles.{equipos && ' Estás viendo la copia de este dispositivo.'}</p>
+        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={actualizar}>Reintentar</button>
       </div>}
-      {detalleId ? (
-        <>
-          {practica && <DetallePractica key={practica.id} {...{ equipo, practica, puedeGuardar }} onGuardar={guardar} onActualizar={actualizar}
-            onElegir={(id, reciboId, elegir) => elegirVersion(cuentaId, id, reciboId, elegir, sesion.current.signal)} />}
-          {nueva && equipo && <NuevaPractica key={equipo.id} {...{ equipo, puedeGuardar }} onGuardar={guardar} onCancelar={() => navigate('/')} />}
-          {!equipo && guardadaId === detalleId && <p role="status">Abriendo la práctica…</p>}
-          {!equipo && equipos !== undefined && guardadaId !== detalleId && (sinConexion || estado !== 'cargando') && <>
-            <p>La práctica o el plantel no está disponible para esta cuenta.</p>
-            <Link to="/">Volver a planteles</Link>
-          </>}
-        </>
-      ) : equipos && <GestionPlantel {...{ cuentaId, equipos, equipo, obtenerToken, puedeGuardar }}
-        seleccionar={setEquipoId} habilitado={!sinConexion && conSesion} />}
+      {equipos && <RutasPlantel
+        inicio={<>
+          <h1 className="h3 mb-3">Planteles</h1>
+          <GestionPlantel {...{ cuentaId, equipos, equipo, obtenerToken, puedeGuardar }}
+            seleccionar={setEquipoId} habilitado={!sinConexion && conSesion} />
+        </>}
+        entrenamientos={<>
+          <h1 className="h3 mb-3">Entrenamientos</h1>
+          {selector}
+          {equipo && <ListaPracticas equipo={equipo} puedeGuardar={puedeGuardar && equipo.jugadores.length > 0} />}
+        </>}
+        detalle={detalle}
+      >
+        {anterior && <Route path="/practicas/:id" element={<Navigate replace
+          to={{ pathname: '/entrenamientos/' + encodeURIComponent(anterior.params.id), search: params.toString() }} />} />}
+      </RutasPlantel>}
+      {!sinConexion && equipos && !detalleId && estado !== 'error' &&
+        <p role="status" className="small text-body-secondary mt-4">Prácticas disponibles sin conexión en este dispositivo.</p>}
     </section>
   );
 }

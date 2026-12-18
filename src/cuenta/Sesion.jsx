@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BrowserRouter } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+import Layout from '../components/Layout';
+import { espacio } from './entorno';
 import { ResetPassword, SignIn } from './AccountForms';
-import { cambiarPausa, useConexion } from './conexion';
+import { useConexion } from './conexion';
 import Planteles from './Planteles';
 import { recoveryPath, sessionKey, signedOutKey, supabase } from './data';
 
 const isRecovery = window.location.pathname === recoveryPath;
 const token = isRecovery ? new URLSearchParams(window.location.search).get('token_hash') : null;
 if (token) window.history.replaceState(null, '', recoveryPath);
-const cuentaLocalKey = 'miplantel-asis10-cuenta-local';
+const cuentaLocalKey = espacio + ':cuenta';
 
 function leerCuentaLocal() {
   if (localStorage.getItem(signedOutKey)) return null;
@@ -26,7 +28,8 @@ function recordarCuenta({ id, email }) {
   return cuenta;
 }
 
-function PilotAccount({ conexion }) {
+function Cuenta({ conexion }) {
+  const navigate = useNavigate();
   const sesion = useRef(null);
   const [comprobando, setComprobando] = useState(true);
   const [signingOut, setSigningOut] = useState(false);
@@ -92,6 +95,7 @@ function PilotAccount({ conexion }) {
     setCuenta(null);
     setMostrarAcceso(false);
     actualizarSesion(null);
+    navigate('/', { replace: true });
     setSigningOut(true);
     try {
       await supabase.auth.signOut({ scope: 'local' });
@@ -102,52 +106,29 @@ function PilotAccount({ conexion }) {
     }
   }
 
-  if (!cuenta && comprobando) return <p role="status" className="text-center">Comprobando sesión…</p>;
-  if (!cuenta) return <SignIn onSignIn={completeSignIn} signingOut={signingOut} />;
-  if (mostrarAcceso) return <>
+  if (!cuenta && comprobando) return <Layout><p role="status" className="text-center">Comprobando sesión…</p></Layout>;
+  if (!cuenta || mostrarAcceso) return <Layout>
     <SignIn onSignIn={completeSignIn} signingOut={signingOut} />
-    <div className="text-center mt-2">
+    {mostrarAcceso && <div className="text-center mt-2">
       <button type="button" className="btn btn-link" onClick={() => setMostrarAcceso(false)}>Volver a los datos guardados</button>
-    </div>
-  </>;
+    </div>}
+  </Layout>;
 
   return (
-    <>
-      <div className="mx-auto mb-3 d-flex flex-wrap gap-2 align-items-center justify-content-between" style={{ maxWidth: 680 }}>
-        <span className="text-break">{cuenta.email}</span>
-        <div className="d-flex flex-wrap gap-2">
-          {requiereAcceso && !conSesion && conexion === 'online' && (
-            <button type="button" className="btn btn-outline-primary btn-sm" onClick={() => setMostrarAcceso(true)}>Volver a iniciar sesión</button>
-          )}
-          <button type="button" className="btn btn-outline-secondary btn-sm" onClick={signOut}>Cerrar sesión</button>
-        </div>
-      </div>
-      <BrowserRouter>
-        <Planteles key={cuenta.id} cuentaId={cuenta.id} {...{ conexion, conSesion, obtenerToken }} />
-      </BrowserRouter>
-    </>
+    <Layout cuenta={{ email: cuenta.email, salir: signOut }}>
+      {requiereAcceso && !conSesion && conexion === 'online' && (
+        <button type="button" className="btn btn-outline-primary mb-3" onClick={() => setMostrarAcceso(true)}>Volver a iniciar sesión</button>
+      )}
+      <Planteles key={cuenta.id} cuentaId={cuenta.id} {...{ conexion, conSesion, obtenerToken }} />
+    </Layout>
   );
 }
 
-export default function Pilot() {
+export default function Sesion() {
   const conexion = useConexion();
-  return (
-    <div className="bg-body-tertiary min-vh-100">
-      <header className="bg-white border-bottom">
-        <div className="container py-3 d-flex align-items-center gap-3">
-          <img src={`${import.meta.env.BASE_URL}002-negocio-1.svg`} alt="" width="32" height="32" />
-          <span className="fw-semibold">miPlantel</span>
-          <span className="text-body-secondary ms-auto small">Prueba local</span>
-          <button type="button" className="btn btn-outline-secondary btn-sm" aria-pressed={conexion === 'pausada'}
-            onClick={() => cambiarPausa(conexion !== 'pausada')}>
-            {conexion === 'pausada' ? 'Terminar simulación' : 'Simular desconexión'}
-          </button>
-        </div>
-      </header>
-      <main className="container py-5">
-        {!supabase ? <p role="alert" className="alert alert-danger">Falta configurar Supabase local para esta prueba.</p>
-          : isRecovery ? <ResetPassword token={token} /> : <PilotAccount conexion={conexion} />}
-      </main>
-    </div>
-  );
+  if (!supabase) return <Layout>
+    <p role="alert" className="alert alert-warning">Falta configurar la URL y la clave publicable de Supabase para este entorno.</p>
+  </Layout>;
+  if (isRecovery) return <Layout><ResetPassword token={token} /></Layout>;
+  return <Cuenta conexion={conexion} />;
 }

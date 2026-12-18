@@ -1,28 +1,22 @@
-// src/components/SelectorEquipo.jsx
-import { useEffect, useState } from "react";
-import { Form } from "react-bootstrap";
-import { useEquipo } from "../context/EquipoContext";
-import { obtenerEquipos } from "../hooks/useDB";
+import { Form, InputGroup } from 'react-bootstrap';
+import { FaShirt } from 'react-icons/fa6';
 
-export default function SelectorEquipo() {
-  const { equipoId, setEquipoId } = useEquipo();
-  const [equipos, setEquipos] = useState([]);
-
-  useEffect(() => {
-    obtenerEquipos().then(setEquipos);
-  }, []);
-
+export default function SelectorEquipo({ equipos, equipoId, seleccionar, disabled, local }) {
   return (
-    <Form.Group className="mb-3">
-      <Form.Label>Seleccionar equipo</Form.Label>
-      <Form.Select value={equipoId || ""} onChange={(e) => setEquipoId(parseInt(e.target.value))}>
-        <option value="">-- Elegí un equipo --</option>
-        {equipos.map((e) => (
-          <option key={e.id} value={e.id}>
-            {e.nombre}
+    <InputGroup size={local ? 'sm' : undefined} style={{ maxWidth: local ? 250 : 380 }}>
+      <InputGroup.Text><FaShirt aria-hidden="true" /></InputGroup.Text>
+      <Form.Select
+        aria-label="Seleccionar plantel"
+        value={equipoId ?? ''}
+        disabled={disabled}
+        onChange={event => seleccionar(local ? Number(event.target.value) : event.target.value)}
+      >
+        {equipos.map(equipo => (
+          <option key={equipo.id} value={equipo.id}>
+            {equipo.nombre}{!local && ' · Fútbol ' + equipo.modalidad}
           </option>
         ))}
       </Form.Select>
-    </Form.Group>
+    </InputGroup>
   );
 }
