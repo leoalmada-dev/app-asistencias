@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { nombreJugador } from './fichas';
 
 function valorVisible(campo, valor) {
   if (campo === 'notas') return valor || 'Sin notas';
@@ -41,7 +42,7 @@ export default function ConflictoPractica({ equipo, practica, onElegir }) {
           <tbody className="text-break" style={{ whiteSpace: 'pre-wrap' }}>
             {conflicto.campos.map(campo => (
               <tr key={campo}>
-                <th scope="row">{campo === 'notas' ? 'Notas' : equipo.jugadores.find(jugador => jugador.id === campo)?.nombre ?? 'Asistencia'}</th>
+                <th scope="row">{campo === 'notas' ? 'Notas' : nombreJugador(equipo.jugadores.find(jugador => jugador.id === campo) ?? { nombre: 'Asistencia' })}</th>
                 <td>{valorVisible(campo, conflicto.local[campo])}</td>
                 <td>{valorVisible(campo, conflicto.servidor[campo])}</td>
               </tr>

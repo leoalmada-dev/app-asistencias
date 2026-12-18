@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { getPosData } from '../utils/posiciones';
+import EditorFicha from './EditorFicha';
+import { datosFicha, nombreJugador } from './fichas';
 import { ListaPracticas } from './Practicas';
 import { descargarPlanteles, enviarAlta } from './data';
 
@@ -6,6 +9,8 @@ export default function GestionPlantel({ cuentaId, equipos, equipo, seleccionar,
   // Keep only the current online attempt in this tab. A reload must not mint another UUID.
   const clave = 'miplantel-alta-' + cuentaId;
   const [pendiente, setPendiente] = useState(() => JSON.parse(sessionStorage.getItem(clave)));
+  const claveEdicion = 'miplantel-edicion-' + cuentaId;
+  const [edicion, setEdicion] = useState(() => JSON.parse(sessionStorage.getItem(claveEdicion)));
   const [nuevo, setNuevo] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState('');
@@ -13,7 +18,7 @@ export default function GestionPlantel({ cuentaId, equipos, equipo, seleccionar,
   const [entrada, setEntrada] = useState(pendiente?.nombre ?? '');
   const envio = useRef(null);
   const crear = pendiente ? !pendiente.equipoId : nuevo || !equipo;
-  const destino = pendiente?.equipoId ?? equipo?.id;
+  const destino = edicion?.equipoId ?? pendiente?.equipoId ?? equipo?.id;
   const plantel = equipos.find(item => item.id === destino);
   const confirmado = pendiente && (crear
     ? equipos.some(item => item.id === pendiente.id)
@@ -85,15 +90,43 @@ export default function GestionPlantel({ cuentaId, equipos, equipo, seleccionar,
     if (id) seleccionar(id);
   }
 
+  function editar(jugador) {
+    seleccionar(plantel.id);
+    setEdicion({ equipoId: plantel.id, jugadorId: jugador?.id, base: datosFicha(jugador ?? plantel) });
+    setError('');
+    setAviso('');
+  }
+
+  function terminar(mensaje) {
+    sessionStorage.removeItem(claveEdicion);
+    seleccionar(edicion.equipoId);
+    setEdicion(null);
+    setAviso(mensaje);
+  }
+
+  const bloqueado = !habilitado || !!pendiente;
+  const avisoConexion = <p className="small text-body-secondary">
+    Para crear o editar planteles y jugadores necesitás conexión y una sesión activa.
+  </p>;
+  if (edicion && plantel) return <>
+    {avisoConexion}
+    <EditorFicha {...{ cuentaId, edicion, habilitado, obtenerToken, terminar }}
+      clave={claveEdicion} equipo={plantel} />
+  </>;
+
   return <>
-    {habilitado && <p className="small text-body-secondary">Crear planteles y agregar jugadores requiere conexión.</p>}
-    {!habilitado && <p className="text-body-secondary">Para crear planteles o agregar jugadores necesitás conexión y una sesión activa.</p>}
+    {avisoConexion}
+    {aviso && <p role="status" className="text-success text-break">{aviso}</p>}
     {!equipo && <p>Esta cuenta no tiene planteles. Creá el primero para empezar.</p>}
     {plantel && !crear && <>
-      <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
-        <label className="form-label mb-0" htmlFor="plantel">Elegí un plantel</label>
-        <button className="btn btn-outline-primary btn-sm" disabled={!habilitado || !!pendiente}
-          onClick={() => cambiar(null)}>Nuevo plantel</button>
+      <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <label className="form-label mb-0 me-auto" htmlFor="plantel">Elegí un plantel</label>
+        <div className="d-flex gap-2">
+          <button className="btn btn-outline-secondary btn-sm" disabled={bloqueado || !plantel.revision}
+            onClick={() => editar()}>Editar plantel</button>
+          <button className="btn btn-outline-primary btn-sm" disabled={bloqueado}
+            onClick={() => cambiar(null)}>Nuevo plantel</button>
+        </div>
       </div>
       <select id="plantel" className="form-select" value={destino} disabled={!!pendiente}
         onChange={event => cambiar(event.target.value)}>
@@ -101,11 +134,20 @@ export default function GestionPlantel({ cuentaId, equipos, equipo, seleccionar,
       </select>
       <h2 className="h5 mt-4">Jugadores ({plantel.jugadores.length})</h2>
       {plantel.jugadores.length ? <ul aria-label="Jugadores" className="list-group list-group-flush">
-        {plantel.jugadores.map(jugador => <li className="list-group-item text-break px-0" key={jugador.id}>{jugador.nombre}</li>)}
+        {plantel.jugadores.map(jugador => <li key={jugador.id}
+          className="list-group-item d-flex justify-content-between align-items-center gap-2 px-0">
+          <div className="text-break">
+            {nombreJugador(jugador)}
+            {jugador.posicion && <div className="small text-body-secondary">
+              {[jugador.posicion, jugador.posicion_secundaria].filter(Boolean).map(pos => getPosData(pos)?.label).join(' · ')}
+            </div>}
+          </div>
+          <button className="btn btn-sm btn-outline-secondary" aria-label={'Editar a ' + nombreJugador(jugador)}
+            disabled={bloqueado || !jugador.revision} onClick={() => editar(jugador)}>Editar</button>
+        </li>)}
       </ul> : <p>Agregá jugadores para tomar asistencia en la primera práctica.</p>}
     </>}
     {crear && <h2 className="h5">Nuevo plantel</h2>}
-    {aviso && <p role="status" className="text-success text-break mt-2">{aviso}</p>}
     <form className="mt-3" onSubmit={guardar} key={crear ? 'nuevo' : destino}>
       <fieldset disabled={!habilitado || enviando}>
         <div className="row g-2 align-items-end">

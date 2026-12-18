@@ -27,7 +27,11 @@ export default function Planteles({ cuentaId, conexion, conSesion, obtenerToken 
 
   useEffect(() => {
     const subscription = observarCopia(cuentaId).subscribe({
-      next: setEquipos,
+      next: copia => {
+        setEquipos(copia);
+        // A rename can reorder the list. Keep following the same team.
+        if (copia?.length) setEquipoId(id => id || copia[0].id);
+      },
       error: () => setEstado('error'),
     });
     return () => subscription.unsubscribe();
