@@ -68,13 +68,17 @@ export function guardarDescarga(cuentaId, equipos, signal) {
     for (const equipo of equipos) {
       const previo = equiposAnteriores.get(equipo.id);
       const jugadores = new Map(previo?.jugadores.map(jugador => [jugador.id, jugador]));
-      for (const jugador of equipo.jugadores) jugadores.set(jugador.id, jugador);
+      for (const jugador of equipo.jugadores) {
+        if ((jugador.revision ?? 0) >= (jugadores.get(jugador.id)?.revision ?? 0)) jugadores.set(jugador.id, jugador);
+      }
       const copia = previo?.practicas ?? [];
       const practicas = new Map(copia.map(practica => [practica.id, practica]));
       for (const practica of equipo.practicas) {
         if (practica.revision >= (practicas.get(practica.id)?.revision ?? 0)) practicas.set(practica.id, practica);
       }
-      equiposAnteriores.set(equipo.id, { ...equipo, jugadores: [...jugadores.values()].sort(porNombre), practicas: ordenar(practicas) });
+      // The team, each player and each practice advance independently.
+      const ficha = (previo?.revision ?? 0) > (equipo.revision ?? 0) ? previo : equipo;
+      equiposAnteriores.set(equipo.id, { ...ficha, jugadores: [...jugadores.values()].sort(porNombre), practicas: ordenar(practicas) });
     }
     const nuevosEquipos = [...equiposAnteriores.values()].sort(porNombre);
     signal.throwIfAborted();

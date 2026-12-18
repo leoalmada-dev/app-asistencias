@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { nombreJugador } from './fichas';
 import ConflictoPractica from './ConflictoPractica';
 
 function fechaVisible(fecha) {
@@ -58,10 +59,10 @@ function EditarAsistencia({ jugador, inicial }) {
       <div className="form-check">
         <input className="form-check-input" type="checkbox" id={`asistencia-${jugador.id}`} name={jugador.id}
           checked={presente} onChange={event => setPresente(event.target.checked)} />
-        <label className="form-check-label" htmlFor={`asistencia-${jugador.id}`}>{jugador.nombre} presente</label>
+        <label className="form-check-label" htmlFor={`asistencia-${jugador.id}`}>{nombreJugador(jugador)} presente</label>
       </div>
       {!presente && <div className="ms-4">
-        <label className="form-label small" htmlFor={`motivo-${jugador.id}`}>Motivo de ausencia de {jugador.nombre} (opcional)</label>
+        <label className="form-label small" htmlFor={`motivo-${jugador.id}`}>Motivo de ausencia de {nombreJugador(jugador)} (opcional)</label>
         <input id={`motivo-${jugador.id}`} name={`motivo-${jugador.id}`} className="form-control form-control-sm"
           maxLength={240} value={motivo} onChange={event => setMotivo(event.target.value)} />
       </div>}
@@ -73,10 +74,11 @@ function FormularioPractica({ equipo, practica, puedeGuardar, onGuardar, onCance
   const [id] = useState(() => practica?.id ?? crypto.randomUUID());
   const [revision] = useState(practica?.revision);
   const [base] = useState(() => practica ? { notas: practica.notas ?? '', asistencias: practica.asistencias } : null);
-  const [jugadores, setJugadores] = useState(() => practica
-    ? equipo.jugadores.filter(jugador => practica.asistencias.some(asistencia => asistencia.jugador_id === jugador.id))
-    : equipo.jugadores);
-  // This pilot only adds players. An edit keeps the practice’s original attendance list.
+  const [ids, setIds] = useState(() => new Set(practica
+    ? practica.asistencias.map(item => item.jugador_id)
+    : equipo.jugadores.map(jugador => jugador.id)));
+  // Follow corrections to the labels without changing the original attendance list.
+  const jugadores = equipo.jugadores.filter(jugador => ids.has(jugador.id));
   const cambioPlantel = !practica && equipo.jugadores.length !== jugadores.length;
   const guardandoRef = useRef(false);
   const [guardando, setGuardando] = useState(false);
@@ -157,7 +159,7 @@ function FormularioPractica({ equipo, practica, puedeGuardar, onGuardar, onCance
         </fieldset>
         {cambioPlantel && <div className="alert alert-warning" role="alert">
           <p>Se agregaron jugadores al plantel. Actualizá la lista y revisá su asistencia antes de guardar.</p>
-          <button type="button" className="btn btn-outline-dark btn-sm" onClick={() => setJugadores(equipo.jugadores)}>Actualizar jugadores</button>
+          <button type="button" className="btn btn-outline-dark btn-sm" onClick={() => setIds(new Set(equipo.jugadores.map(jugador => jugador.id)))}>Actualizar jugadores</button>
         </div>}
         <button type="submit" disabled={cambioPlantel} className="btn btn-primary">{practica ? 'Guardar cambios' : 'Guardar práctica'}</button>
       </fieldset>
@@ -208,8 +210,8 @@ export function DetallePractica({ equipo, practica, puedeGuardar, onGuardar, onA
             {equipo.jugadores.map(jugador => {
               const asistencia = practica.asistencias.find(item => item.jugador_id === jugador.id);
               return asistencia && (
-                <li key={jugador.id} className="list-group-item px-0 d-flex justify-content-between">
-                  {jugador.nombre} <span>{asistencia.presente ? 'Presente' : asistencia.motivo ? `Ausente · ${asistencia.motivo}` : 'Ausente'}</span>
+                <li key={jugador.id} className="list-group-item px-0 d-flex justify-content-between text-break gap-2">
+                  {nombreJugador(jugador)} <span>{asistencia.presente ? 'Presente' : asistencia.motivo ? `Ausente · ${asistencia.motivo}` : 'Ausente'}</span>
                 </li>
               );
             })}

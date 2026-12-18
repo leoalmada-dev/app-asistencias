@@ -54,6 +54,7 @@ export async function descargarPlanteles(cuentaId, accessToken, signal) {
     throw new Error('La descarga no corresponde a la cuenta abierta.');
   }
   await guardarDescarga(cuentaId, data.equipos, signal);
+  return data.equipos;
 }
 
 export function enviarPractica(accessToken, { id, equipoId, practica, resolucion }, signal) {
@@ -80,4 +81,19 @@ export async function enviarAlta(accessToken, alta, signal) {
     : await rpc('crear_plantel', accessToken, { p_id: id, p_nombre: nombre, p_modalidad: modalidad }, signal);
   if (error) throw error;
   if (data !== id) throw new Error('No se confirmó el alta.');
+}
+
+export async function enviarEdicion(accessToken, equipoId, jugadorId, revision, ficha, signal) {
+  const args = { p_revision: revision, p_nombre: ficha.nombre };
+  const { data, error } = jugadorId
+    ? await rpc('editar_jugador', accessToken, {
+      ...args, p_id: jugadorId, p_equipo_id: equipoId, p_numero: ficha.numero,
+      p_posicion: ficha.posicion, p_posicion_secundaria: ficha.posicion_secundaria,
+    }, signal)
+    : await rpc('editar_plantel', accessToken, {
+      ...args, p_id: equipoId, p_modalidad: ficha.modalidad,
+    }, signal);
+  if (error) throw error;
+  if (!Number.isInteger(data) || data < revision) throw new Error('No se confirmó la edición.');
+  return data;
 }
