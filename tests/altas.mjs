@@ -25,6 +25,10 @@ async function rest(user, path, body, status = 200, method = 'POST') {
     method, redirect: 'error', headers, body: JSON.stringify(body),
   });
   const data = await response.json();
+  if (Array.isArray(status)) {
+    assert.ok(status.includes(response.status));
+    return response.status;
+  }
   assert.equal(response.status, status, path + ' ' + (data?.code ?? response.status));
   return data;
 }
@@ -70,8 +74,8 @@ for (const [tabla, id] of [['equipos', equipo.p_id], ['jugadores', jugador.p_id]
 const planteles = async user => (await rest(user, 'rpc/mis_planteles', {})).equipos;
 assert.ok(!(await planteles(b)).some(item => item.id === equipo.p_id));
 const norte = (await planteles(a)).filter(item => item.id === equipo.p_id);
-assert.deepEqual(norte, [{ id: equipo.p_id, nombre: 'Norte', modalidad: 7,
-  jugadores: [{ id: jugador.p_id, nombre: 'Ana' }], practicas: [] }]);
+assert.deepEqual(norte, [{ id: equipo.p_id, nombre: 'Norte', modalidad: 7, revision: 1,
+  jugadores: [{ id: jugador.p_id, nombre: 'Ana', revision: 1, numero: null, posicion: null, posicion_secundaria: null }], practicas: [] }]);
 console.log('PASS RLS, DML directo denegado, colisiones entre cuentas y planteles sin sobrescritura', equipo.p_id);
 
 // The practice must reference the complete current roster exactly once on creation.
@@ -90,7 +94,8 @@ await rest(a, sync, { ...practica, p_asistencias: [asistencia, asistencia] }, 40
 const aplicada = await rest(otraSesion, sync, practica);
 assert.equal(aplicada.estado, 'aplicada');
 assert.equal(aplicada.revision, 1);
-await rest(a, sumar, { ...jugador, p_id: randomUUID(), p_nombre: 'Bea' });
+const segunda = { ...jugador, p_id: randomUUID(), p_nombre: 'Bea' };
+await rest(a, sumar, segunda);
 assert.deepEqual(await rest(a, sync, practica), aplicada);
 await rest(a, sync, { ...practica, p_id: randomUUID(), p_operacion_id: randomUUID() }, 400);
 const edicion = { ...practica, p_operacion_id: randomUUID(), p_revision: 1,
@@ -104,3 +109,56 @@ for (const tabla of ['practicas?id', 'asistencias_practica?practica_id']) {
   assert.deepEqual(await rest(b, tabla + '=eq.' + practica.p_id, undefined, 200, 'GET'), []);
 }
 console.log('PASS segunda sesión, práctica y replay, rechazo de lista incompleta, repetida o ajena, edición histórica y RLS');
+
+const editarEquipo = 'rpc/editar_plantel';
+const editarJugador = 'rpc/editar_jugador';
+const equipoEditado = { ...equipo, p_revision: 1, p_nombre: 'Norte juvenil', p_modalidad: 11 };
+const ficha = { ...jugador, p_revision: 1, p_nombre: '  Ana Luz ', p_numero: 8, p_posicion: 'MC', p_posicion_secundaria: 'MP' };
+for (const [path, args] of [[editarEquipo, equipoEditado], [editarJugador, ficha]]) {
+  await rest(null, path, args, 401);
+  await rest(b, path, args, 403);
+  await rest(a, path, { ...args, p_cuenta_id: b.id }, 404);
+  for (const cambio of [{ p_revision: null }, { p_revision: 0 }, { p_nombre: ' ' }, { p_nombre: 'x'.repeat(121) }]) {
+    await rest(a, path, { ...args, ...cambio }, 400);
+  }
+}
+await rest(a, editarEquipo, { ...equipoEditado, p_modalidad: 5 }, 400);
+await rest(a, editarJugador, { ...ficha, p_equipo_id: otro.p_id }, 403);
+await rest(b, editarJugador, { ...ficha, p_equipo_id: rival.p_id }, 403);
+for (const datos of [{ p_numero: 0 }, { p_posicion: null }, { p_posicion: 'MP' }, { p_posicion: 'X' }]) {
+  await rest(a, editarJugador, { ...ficha, ...datos }, 400);
+}
+for (const [path, args] of [[editarEquipo, equipoEditado], [editarJugador, ficha]]) {
+  const revisiones = await Promise.all([a, otraSesion, a, otraSesion].map(user => rest(user, path, args)));
+  assert.deepEqual(revisiones, [2, 2, 2, 2]);
+  assert.equal((await rest(a, path, { ...args, p_nombre: 'Obsoleto' }, 409)).code, 'PT409');
+}
+assert.equal(await rest(a, crear, equipo), equipo.p_id);
+assert.equal(await rest(a, sumar, jugador), jugador.p_id);
+await rest(a, crear, { ...equipo, p_nombre: equipoEditado.p_nombre, p_modalidad: 11 }, 409);
+await rest(a, sumar, { ...jugador, p_nombre: 'Ana Luz' }, 409);
+const recuperado = (await planteles(otraSesion)).find(item => item.id === equipo.p_id);
+assert.equal(recuperado.nombre, 'Norte juvenil');
+assert.equal(recuperado.modalidad, 11);
+assert.equal(recuperado.revision, 2);
+assert.deepEqual(recuperado.jugadores.find(j => j.id === jugador.p_id), {
+  id: jugador.p_id, nombre: 'Ana Luz', revision: 2, numero: 8, posicion: 'MC', posicion_secundaria: 'MP',
+});
+assert.deepEqual(recuperado.practicas, [editada.practica]);
+assert.ok(!(await planteles(b)).some(item => item.id === equipo.p_id));
+console.log('PASS edición autenticada, reintentos, altas inmutables, revisión obsoleta y asistencia intacta en otra sesión');
+
+const fichaBea = { ...ficha, ...segunda };
+assert.equal((await rest(a, editarJugador, fichaBea, 409)).code, '23505');
+const visitante = { ...jugador, p_id: randomUUID(), p_equipo_id: otro.p_id };
+await rest(a, sumar, visitante);
+assert.equal(await rest(a, editarJugador, { ...ficha, ...visitante }), 2);
+assert.equal(await rest(a, editarJugador, { ...ficha, p_revision: 2, p_numero: null, p_posicion: null, p_posicion_secundaria: null }), 3);
+const intentos = [{ ...ficha, p_revision: 3 }, fichaBea];
+const resultados = await Promise.all(intentos.map((args, i) => rest(i ? otraSesion : a, editarJugador, args, [200, 409])));
+assert.deepEqual(resultados.sort(), [200, 409]);
+const trasCarrera = (await planteles(a)).find(item => item.id === equipo.p_id);
+assert.equal(trasCarrera.jugadores.filter(item => item.numero === 8).length, 1);
+assert.equal(trasCarrera.jugadores.filter(item => item.numero === null && item.posicion === null).length, 1);
+assert.deepEqual(trasCarrera.practicas, recuperado.practicas);
+console.log('PASS número único incluso ante dos asignaciones simultáneas, reutilización en otro plantel y campos opcionales');
