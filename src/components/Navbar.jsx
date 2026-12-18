@@ -32,7 +32,7 @@ export default function CustomNavbar({ local, cuenta }) {
             {local && <Nav.Link as={NavLink} to="/partidos" onClick={cerrar}>
               <FaFutbol className="me-2" />Partidos
             </Nav.Link>}
-            {local && <Nav.Link as={NavLink} to="/estadisticas" onClick={cerrar}>
+            {(cuenta || local) && <Nav.Link as={NavLink} to="/estadisticas" onClick={cerrar}>
               <FaChartBar className="me-2" />Estadísticas
             </Nav.Link>}
           </Nav>

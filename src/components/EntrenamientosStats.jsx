@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from "react";
-import { obtenerJugadores, obtenerEntrenamientos, obtenerEquipos } from "../hooks/useDB";
+import { resumirAsistencias } from "../utils/asistencias";
 import { Table, Badge, Row, Col, Form, Button, OverlayTrigger, Tooltip } from "react-bootstrap";
-import { useEquipo } from "../context/EquipoContext";
+import { getPosData } from "../utils/posiciones";
 import {
     BarChart, Bar, XAxis, YAxis, Tooltip as ChartTooltip, ResponsiveContainer, Legend, CartesianGrid
 } from "recharts";
@@ -31,14 +31,6 @@ const POSICION_ORDEN = (() => {
     return orden;
 })();
 
-function getPosicionData(valor) {
-    for (const cat of CATEGORIAS_POSICION) {
-        const found = cat.posiciones.find(p => p.value === valor);
-        if (found) return found;
-    }
-    return null;
-}
-
 const COLS = [
     { key: "nombre", label: "Jugador", width: "28%", align: "start", orderable: true },
     { key: "numero", label: "Nro", width: "8%", align: "center", orderable: true },
@@ -49,98 +41,23 @@ const COLS = [
     { key: "motivos", label: "Motivos", width: "7%", align: "center", orderable: false },
 ];
 
-export default function EntrenamientosStats() {
+export default function EntrenamientosStats({ equipoNombre, jugadores, entrenamientos, periodoInicial }) {
     const tablaRef = useRef(null);
-    const [estadisticas, setEstadisticas] = useState([]);
-    const { equipoId } = useEquipo();
-
-    const now = new Date();
-    const [filtros, setFiltros] = useState({
-        anio: now.getFullYear().toString(),
-        mes: String(now.getMonth() + 1).padStart(2, '0'),
-    });
-    const [aniosDisponibles, setAniosDisponibles] = useState([]);
-    const [mesesDisponibles, setMesesDisponibles] = useState([]);
-    const [equipos, setEquipos] = useState([]);
+    const [filtros, setFiltros] = useState(periodoInicial ?? { anio: "", mes: "" });
+    const aniosDisponibles = [...new Set(entrenamientos.map(p => p.fecha?.slice(0, 4)).filter(Boolean))].sort().reverse();
+    const mesesDisponibles = [...new Set(entrenamientos
+        .filter(p => p.fecha?.startsWith(filtros.anio))
+        .map(p => p.fecha.slice(5, 7)).filter(Boolean))].sort();
+    const estadisticas = resumirAsistencias(jugadores, entrenamientos, filtros);
     const [sortBy, setSortBy] = useState("nombre");
     const [sortDir, setSortDir] = useState("asc");
 
     const graficoAsistenciasRef = useRef(null);
 
-    useEffect(() => { obtenerEquipos().then(setEquipos); }, []);
-    const equipoNombre = equipos.find(e => e.id === equipoId)?.nombre || "SinEquipo";
     const filtroMesNombre = filtros.mes ? NOMBRES_MESES[parseInt(filtros.mes, 10) - 1] : "Todos";
     const filtroAnio = filtros.anio || "Todos";
     const nombreArchivo = `Entrenamientos_${filtroMesNombre}_${filtroAnio}_${equipoNombre}`;
     const titulo = `Asistencias a Entrenamientos (${equipoNombre} - ${filtroMesNombre} ${filtroAnio})`;
-
-    // Filtros año/mes
-    useEffect(() => {
-        const cargarFiltros = async () => {
-            const entrenamientos = (await obtenerEntrenamientos()).filter(p => p.equipoId === equipoId);
-            const anios = Array.from(new Set(entrenamientos.map(p => (p.fecha || "").substring(0, 4)))).filter(a => a);
-            setAniosDisponibles(anios);
-            if (filtros.anio) {
-                const meses = Array.from(new Set(
-                    entrenamientos
-                        .filter(p => (p.fecha || "").startsWith(filtros.anio))
-                        .map(p => (p.fecha || "").substring(5, 7))
-                ));
-                setMesesDisponibles(meses.filter(m => m));
-            }
-        };
-        cargarFiltros();
-    }, [equipoId, filtros.anio]);
-
-    useEffect(() => {
-        const cargarEstadisticas = async () => {
-            const jugadores = (await obtenerJugadores()).filter(j => j.equipoId === equipoId);
-            let entrenamientos = (await obtenerEntrenamientos()).filter(p => p.equipoId === equipoId);
-
-            if (filtros.anio) {
-                entrenamientos = entrenamientos.filter(p => (p.fecha || "").startsWith(filtros.anio));
-            }
-            if (filtros.mes) {
-                entrenamientos = entrenamientos.filter(p => (p.fecha || "").substring(5, 7) === filtros.mes);
-            }
-
-            const totalEntrenamientos = entrenamientos.length;
-
-            const datos = jugadores.map((jugador) => {
-                let asistencias = 0;
-                let faltas = 0;
-                let motivos = [];
-
-                entrenamientos.forEach((entrenamiento) => {
-                    const a = (entrenamiento.asistencias || []).find(x => x.jugadorId === jugador.id);
-                    if (a) {
-                        if (a.presente) {
-                            asistencias++;
-                        } else {
-                            faltas++;
-                            if (a.motivo) motivos.push(a.motivo);
-                        }
-                    }
-                });
-
-                return {
-                    id: jugador.id,
-                    nombre: jugador.nombre,
-                    numero: jugador.numero,
-                    posicion: jugador.posicion,
-                    posicionSecundaria: jugador.posicionSecundaria,
-                    asistencias,
-                    faltas,
-                    porcentaje: totalEntrenamientos > 0 ? Math.round((asistencias / totalEntrenamientos) * 100) : 0,
-                    motivos
-                };
-            });
-
-            setEstadisticas(datos);
-        };
-
-        cargarEstadisticas();
-    }, [equipoId, filtros]);
 
     // --- ORDENAMIENTO Y DATOS ORDENADOS ---
     const datosOrdenados = [...estadisticas].sort((a, b) => {
@@ -168,9 +85,6 @@ export default function EntrenamientosStats() {
         if (valA > valB) return sortDir === "asc" ? 1 : -1;
         return 0;
     });
-
-    // --- Para sincronizar select y headers ---
-    const handleSelectOrden = (e) => setSortBy(e.target.value);
 
     useEffect(() => {
         // Si se cambia a asistencias/faltas/porcentaje, default desc, sino asc
@@ -204,8 +118,8 @@ export default function EntrenamientosStats() {
             "#": i + 1,
             "Jugador": j.nombre,
             "Nro": j.numero || "-",
-            "Posición Principal": getPosicionData(j.posicion)?.label || "-",
-            "Posición Secundaria": getPosicionData(j.posicionSecundaria)?.label || "-",
+            "Posición Principal": getPosData(j.posicion)?.label || "-",
+            "Posición Secundaria": getPosData(j.posicionSecundaria)?.label || "-",
             "Asistencias": j.asistencias,
             "Faltas": j.faltas,
             "% Asistencia": `${j.porcentaje}%`,
@@ -234,6 +148,7 @@ export default function EntrenamientosStats() {
         if (!tablaRef.current) return;
         tablaRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
         setTimeout(async () => {
+            if (!tablaRef.current) return;
             const canvas = await html2canvas(tablaRef.current, {
                 backgroundColor: "#fff",
                 scale: 5
@@ -265,6 +180,7 @@ export default function EntrenamientosStats() {
                         <Form.Label className="mb-1 text-secondary fw-semibold" style={{ opacity: 0.8, fontSize: "0.90em" }}>Año:</Form.Label>
                         <Form.Select
                             size="sm"
+                            aria-label="Año"
                             value={filtros.anio}
                             onChange={e => setFiltros(f => ({ ...f, anio: e.target.value, mes: "" }))}
                         >
@@ -281,6 +197,7 @@ export default function EntrenamientosStats() {
                         <Form.Label className="mb-1 text-secondary fw-semibold" style={{ opacity: 0.8, fontSize: "0.90em" }}>Mes:</Form.Label>
                         <Form.Select
                             size="sm"
+                            aria-label="Mes"
                             value={filtros.mes}
                             onChange={e => setFiltros(f => ({ ...f, mes: e.target.value }))}
                             disabled={!filtros.anio}
@@ -347,6 +264,7 @@ export default function EntrenamientosStats() {
                         className="p-0"
                         style={{ textDecoration: "none" }}
                         title="Exportar tabla a Excel"
+                        disabled={!datosOrdenados.length}
                         onClick={handleExportarExcel}
                     >
                         <FaFileExcel size={26} color="#28a745" />
@@ -401,8 +319,8 @@ export default function EntrenamientosStats() {
                     </thead>
                     <tbody>
                         {datosOrdenados.map((j, i) => {
-                            const pos1 = getPosicionData(j.posicion);
-                            const pos2 = getPosicionData(j.posicionSecundaria);
+                            const pos1 = getPosData(j.posicion);
+                            const pos2 = getPosData(j.posicionSecundaria);
                             return (
                                 <tr key={j.id}>
                                     <td className="text-center">{i + 1}</td>

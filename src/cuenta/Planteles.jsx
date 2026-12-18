@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, Route, useLocation, useMatch, useNavigate, useSearchParams } from 'react-router-dom';
 import { descargarPlanteles } from './data';
 import { elegirVersion, guardarLocal, observarCopia } from './plantelesLocal';
@@ -8,6 +8,8 @@ import { espacio } from './entorno';
 import GestionPlantel from './GestionPlantel';
 import { DetallePractica, ListaPracticas, NuevaPractica } from './Practicas';
 import { useSincronizacion } from './sincronizacion';
+
+const EntrenamientosStats = lazy(() => import('../components/EntrenamientosStats'));
 
 export default function Planteles({ cuentaId, conexion, conSesion, obtenerToken }) {
   const [estado, setEstado] = useState('cargando');
@@ -144,6 +146,21 @@ export default function Planteles({ cuentaId, conexion, conSesion, obtenerToken 
           {equipo && <ListaPracticas equipo={equipo} puedeGuardar={puedeGuardar && equipo.jugadores.length > 0} />}
         </>}
         detalle={detalle}
+        estadisticas={<>
+          <h1 className="h3 mb-3">Estadísticas de entrenamientos</h1>
+          {selector}
+          {equipo && <div className="mt-4">
+            {!equipo.practicas?.length ? <p>Este plantel todavía no tiene prácticas.</p> : <>
+              {equipo.practicas.some(p => p.sincronizacion) && <p className="alert alert-warning" role="status">
+                El resumen incluye cambios de este dispositivo pendientes de sincronización. <Link to="/entrenamientos">Revisar prácticas</Link>
+              </p>}
+              <Suspense fallback={<p role="status">Cargando estadísticas…</p>}>
+                <EntrenamientosStats key={equipo.id} equipoNombre={equipo.nombre}
+                  jugadores={equipo.jugadores} entrenamientos={equipo.practicas} />
+              </Suspense>
+            </>}
+          </div>}
+        </>}
       >
         {anterior && <Route path="/practicas/:id" element={<Navigate replace
           to={{ pathname: '/entrenamientos/' + encodeURIComponent(anterior.params.id), search: params.toString() }} />} />}
