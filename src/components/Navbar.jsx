@@ -20,9 +20,9 @@ export default function CustomNavbar({ local, cuenta }) {
             className="d-inline-block align-middle me-2 mb-1" style={{ objectFit: 'contain' }} />
           miPlantel
         </Navbar.Brand>
-        <Navbar.Toggle aria-controls="menu-principal" aria-label="Menú principal" />
+        <Navbar.Toggle aria-controls="menu-principal" label="Menú principal" aria-expanded={expanded} />
         <Navbar.Collapse id="menu-principal">
-          <Nav className="me-auto" onSelect={cerrar}>
+          <Nav className="me-auto">
             {cuenta && <Nav.Link as={NavLink} to="/" end onClick={cerrar}>
               <FaShirt className="me-2" />Planteles
             </Nav.Link>}
@@ -49,7 +49,7 @@ export default function CustomNavbar({ local, cuenta }) {
             </Nav.Link>}
             {cuenta && <>
               <span className="small text-break">{cuenta.email}</span>
-              <button type="button" className="btn btn-outline-secondary btn-sm" onClick={cuenta.salir}>Cerrar sesión</button>
+              <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => { cerrar(); cuenta.salir(); }}>Cerrar sesión</button>
             </>}
           </div>
         </Navbar.Collapse>

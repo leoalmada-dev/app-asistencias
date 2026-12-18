@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { espacio } from './entorno';
 import { ResetPassword, SignIn } from './AccountForms';
@@ -7,9 +7,8 @@ import { useConexion } from './conexion';
 import Planteles from './Planteles';
 import { recoveryPath, sessionKey, signedOutKey, supabase } from './data';
 
-const isRecovery = window.location.pathname === recoveryPath;
-const token = isRecovery ? new URLSearchParams(window.location.search).get('token_hash') : null;
-if (token) window.history.replaceState(null, '', recoveryPath);
+const token = window.location.pathname === recoveryPath ? new URLSearchParams(window.location.search).get('token_hash') : null;
+if (token) window.history.replaceState(window.history.state, '', recoveryPath);
 const cuentaLocalKey = espacio + ':cuenta';
 
 function leerCuentaLocal() {
@@ -126,9 +125,10 @@ function Cuenta({ conexion }) {
 
 export default function Sesion() {
   const conexion = useConexion();
+  const { pathname } = useLocation();
   if (!supabase) return <Layout>
     <p role="alert" className="alert alert-warning">Falta configurar la URL y la clave publicable de Supabase para este entorno.</p>
   </Layout>;
-  if (isRecovery) return <Layout><ResetPassword token={token} /></Layout>;
+  if (pathname === recoveryPath) return <Layout><ResetPassword token={token} /></Layout>;
   return <Cuenta conexion={conexion} />;
 }

@@ -174,7 +174,7 @@ export function NuevaPractica({ equipo, puedeGuardar, onGuardar, onCancelar }) {
   return (
     <>
       <h1 className="h3">Nueva práctica</h1>
-      <p className="text-body-secondary">{equipo.nombre}</p>
+      <p className="text-body-secondary text-break">{equipo.nombre}</p>
       <FormularioPractica {...{ equipo, puedeGuardar, onGuardar, onCancelar }} />
     </>
   );
@@ -190,8 +190,8 @@ export function DetallePractica({ equipo, practica, puedeGuardar, onGuardar, onA
   return (
     <>
       <Link to="/entrenamientos" className="d-inline-block mb-3">Volver a entrenamientos</Link>
-      <h1 className="h3">{practica.lugar}</h1>
-      <p className="text-body-secondary">{equipo.nombre} · {fechaVisible(practica.fecha)} · {practica.hora.slice(0, 5)} · {practica.duracion} min</p>
+      <h1 className="h3 text-break">{practica.lugar}</h1>
+      <p className="text-body-secondary text-break">{equipo.nombre} · {fechaVisible(practica.fecha)} · {practica.hora.slice(0, 5)} · {practica.duracion} min</p>
       <p role="status"><EstadoPractica practica={practica} /></p>
       {practica.sincronizacion === 'bloqueada' && <p>Los cambios se conservan en este dispositivo y requieren revisión.</p>}
       {practica.conflicto && <ConflictoPractica key={practica.conflicto.operacion_id} {...{ equipo, practica, onElegir }} />}

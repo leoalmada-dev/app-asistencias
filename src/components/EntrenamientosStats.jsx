@@ -177,7 +177,7 @@ export default function EntrenamientosStats({ equipoNombre, jugadores, entrenami
                 {/* Año */}
                 <div className="col-6 col-md-3">
                     <div className="d-flex flex-column">
-                        <Form.Label className="mb-1 text-secondary fw-semibold" style={{ opacity: 0.8, fontSize: "0.90em" }}>Año:</Form.Label>
+                        <Form.Label className="mb-1 text-body-secondary fw-semibold" style={{ fontSize: "0.90em" }}>Año:</Form.Label>
                         <Form.Select
                             size="sm"
                             aria-label="Año"
@@ -194,7 +194,7 @@ export default function EntrenamientosStats({ equipoNombre, jugadores, entrenami
                 {/* Mes */}
                 <div className="col-6 col-md-3">
                     <div className="d-flex flex-column">
-                        <Form.Label className="mb-1 text-secondary fw-semibold" style={{ opacity: 0.8, fontSize: "0.90em" }}>Mes:</Form.Label>
+                        <Form.Label className="mb-1 text-body-secondary fw-semibold" style={{ fontSize: "0.90em" }}>Mes:</Form.Label>
                         <Form.Select
                             size="sm"
                             aria-label="Mes"
@@ -231,11 +231,11 @@ export default function EntrenamientosStats({ equipoNombre, jugadores, entrenami
                         <ResponsiveContainer width="100%" height={250}>
                             <BarChart data={datosGrafico} margin={{ left: -20 }}>
                                 <CartesianGrid strokeDasharray="3 3" />
-                                <XAxis dataKey="nombre" />
-                                <YAxis />
+                                <XAxis dataKey="nombre" stroke="var(--bs-secondary-color)" />
+                                <YAxis allowDecimals={false} stroke="var(--bs-secondary-color)" />
                                 <ChartTooltip />
                                 <Legend />
-                                <Bar dataKey="Asistencias" fill="#0d6efd" />
+                                <Bar dataKey="Asistencias" fill="#0d6efd" isAnimationActive={false} />
                             </BarChart>
                         </ResponsiveContainer>
                     </div>
@@ -388,9 +388,9 @@ export default function EntrenamientosStats({ equipoNombre, jugadores, entrenami
                     </tbody>
                 </Table>
             </div>
-            <div className="mt-3 small text-secondary">
+            <div className="mt-3 small text-body-secondary">
                 <span>
-                    <b>Tip:</b> Hacé clic en los encabezados para ordenar la tabla. Filtrá por mes y año, exportá la tabla (Excel) y descargá el gráfico en PNG.
+                    Tocá un encabezado para ordenar la tabla. En pantallas chicas podés deslizarla para ver más columnas.
                 </span>
             </div>
         </div>

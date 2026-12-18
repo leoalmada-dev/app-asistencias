@@ -166,7 +166,7 @@ export default function Planteles({ cuentaId, conexion, conSesion, obtenerToken 
           to={{ pathname: '/entrenamientos/' + encodeURIComponent(anterior.params.id), search: params.toString() }} />} />}
       </RutasPlantel>}
       {!sinConexion && equipos && !detalleId && estado !== 'error' &&
-        <p role="status" className="small text-body-secondary mt-4">Prácticas disponibles sin conexión en este dispositivo.</p>}
+        <p role="status" className="small text-body-secondary mt-4">Copia de prácticas guardada en este dispositivo.</p>}
     </section>
   );
 }
