@@ -32,15 +32,15 @@ export function ListaPracticas({ equipo, puedeGuardar }) {
         <div className="table-responsive">
           <table className="table align-middle" aria-label="Prácticas del plantel">
             <thead>
-              <tr><th scope="col">Fecha y hora</th><th scope="col">Lugar</th><th scope="col">Presentes</th><th scope="col">Estado</th></tr>
+              <tr className="d-none d-sm-table-row"><th scope="col">Fecha y hora</th><th scope="col">Lugar</th><th scope="col">Presentes</th><th scope="col">Estado</th></tr>
             </thead>
             <tbody>
               {equipo.practicas.map(practica => (
-                <tr key={practica.id}>
-                  <td>{fechaVisible(practica.fecha)} · {practica.hora.slice(0, 5)}</td>
-                  <td><Link to={`/practicas/${practica.id}`}>{practica.lugar}</Link></td>
-                  <td>{presentes(practica)} de {practica.asistencias.length}</td>
-                  <td><EstadoPractica practica={practica} /></td>
+                <tr key={practica.id} className="d-flex flex-column d-sm-table-row py-2 border-bottom">
+                  <td className="border-0 py-1">{fechaVisible(practica.fecha)} · {practica.hora.slice(0, 5)}</td>
+                  <td className="border-0 py-1 text-break"><Link to={`/practicas/${practica.id}`}>{practica.lugar}</Link></td>
+                  <td className="border-0 py-1">{presentes(practica)} de {practica.asistencias.length}<span className="d-sm-none"> presentes</span></td>
+                  <td className="border-0 py-1"><EstadoPractica practica={practica} /></td>
                 </tr>
               ))}
             </tbody>

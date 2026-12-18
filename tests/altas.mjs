@@ -162,3 +162,24 @@ assert.equal(trasCarrera.jugadores.filter(item => item.numero === 8).length, 1);
 assert.equal(trasCarrera.jugadores.filter(item => item.numero === null && item.posicion === null).length, 1);
 assert.deepEqual(trasCarrera.practicas, recuperado.practicas);
 console.log('PASS número único incluso ante dos asignaciones simultáneas, reutilización en otro plantel y campos opcionales');
+
+// Both sessions start from the same team revision. A stale writer must reload, not overwrite the winner.
+const nombres = ['Norte A', 'Norte B'];
+const carrera = await Promise.all(nombres.map((p_nombre, i) => rest(i ? otraSesion : a, editarEquipo,
+  { ...equipoEditado, p_nombre, p_revision: recuperado.revision }, [200, 409])));
+assert.deepEqual([...carrera].sort(), [200, 409]);
+const vigente = (await planteles(otraSesion)).find(item => item.id === equipo.p_id);
+assert.equal(vigente.revision, 3);
+assert.equal(vigente.nombre, nombres[carrera.indexOf(200)]);
+const nueva = {
+  ...practica, p_id: randomUUID(), p_operacion_id: randomUUID(), p_lugar: 'Cancha 2',
+  p_asistencias: [asistencia, { jugador_id: segunda.p_id, presente: false, motivo: 'Viaje' }],
+};
+const confirmada = await rest(otraSesion, sync, nueva);
+assert.equal(confirmada.estado, 'aplicada');
+const final = (await planteles(a)).find(item => item.id === equipo.p_id);
+assert.equal(final.practicas.length, 2);
+assert.deepEqual(final.practicas.find(p => p.id === practica.p_id), editada.practica);
+assert.deepEqual(final.practicas.find(p => p.id === nueva.p_id), confirmada.practica);
+assert.deepEqual(final.jugadores, vigente.jugadores);
+console.log('PASS una edición por revisión, nueva práctica desde otra sesión e historial original conservado');
