@@ -1,13 +1,11 @@
-import { lazy, StrictMode, Suspense } from 'react'
+import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import 'bootstrap/dist/css/bootstrap.min.css';
 import App from './App.jsx'
 
-const Pilot = import.meta.env.MODE === 'asis10' ? lazy(() => import('./pilot/Pilot.jsx')) : null
-
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    {Pilot ? <Suspense fallback={<p role="status">Abriendo miPlantel…</p>}><Pilot /></Suspense> : <App />}
+    <App />
   </StrictMode>,
 )
 

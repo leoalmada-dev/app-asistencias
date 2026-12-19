@@ -2,14 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { getPosData } from '../utils/posiciones';
 import EditorFicha from './EditorFicha';
 import { datosFicha, nombreJugador } from './fichas';
-import { ListaPracticas } from './Practicas';
+import { Link } from 'react-router-dom';
+import SelectorEquipo from '../components/SelectorEquipo';
+import { espacio } from './entorno';
 import { descargarPlanteles, enviarAlta } from './data';
 
 export default function GestionPlantel({ cuentaId, equipos, equipo, seleccionar, habilitado, obtenerToken, puedeGuardar }) {
   // Keep only the current online attempt in this tab. A reload must not mint another UUID.
-  const clave = 'miplantel-alta-' + cuentaId;
+  const clave = espacio + ':alta:' + cuentaId;
   const [pendiente, setPendiente] = useState(() => JSON.parse(sessionStorage.getItem(clave)));
-  const claveEdicion = 'miplantel-edicion-' + cuentaId;
+  const claveEdicion = espacio + ':edicion:' + cuentaId;
   const [edicion, setEdicion] = useState(() => JSON.parse(sessionStorage.getItem(claveEdicion)));
   const [nuevo, setNuevo] = useState(false);
   const [enviando, setEnviando] = useState(false);
@@ -109,18 +111,18 @@ export default function GestionPlantel({ cuentaId, equipos, equipo, seleccionar,
     Para crear o editar planteles y jugadores necesitás conexión y una sesión activa.
   </p>;
   if (edicion && plantel) return <>
-    {avisoConexion}
+    {!habilitado && avisoConexion}
     <EditorFicha {...{ cuentaId, edicion, habilitado, obtenerToken, terminar }}
       clave={claveEdicion} equipo={plantel} />
   </>;
 
   return <>
-    {avisoConexion}
+    {!habilitado && avisoConexion}
     {aviso && <p role="status" className="text-success text-break">{aviso}</p>}
     {!equipo && <p>Esta cuenta no tiene planteles. Creá el primero para empezar.</p>}
     {plantel && !crear && <>
       <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
-        <label className="form-label mb-0 me-auto" htmlFor="plantel">Elegí un plantel</label>
+        <SelectorEquipo equipos={equipos} equipoId={destino} seleccionar={cambiar} disabled={!!pendiente} />
         <div className="d-flex gap-2">
           <button className="btn btn-outline-secondary btn-sm" disabled={bloqueado || !plantel.revision}
             onClick={() => editar()}>Editar plantel</button>
@@ -128,11 +130,11 @@ export default function GestionPlantel({ cuentaId, equipos, equipo, seleccionar,
             onClick={() => cambiar(null)}>Nuevo plantel</button>
         </div>
       </div>
-      <select id="plantel" className="form-select" value={destino} disabled={!!pendiente}
-        onChange={event => cambiar(event.target.value)}>
-        {equipos.map(item => <option value={item.id} key={item.id}>{item.nombre} · Fútbol {item.modalidad}</option>)}
-      </select>
-      <h2 className="h5 mt-4">Jugadores ({plantel.jugadores.length})</h2>
+      <div className="d-flex align-items-center justify-content-between flex-wrap gap-2 mt-4 mb-2">
+        <h2 className="h5 mb-0">Jugadores ({plantel.jugadores.length})</h2>
+        {puedeGuardar && plantel.jugadores.length > 0 && <Link className="btn btn-primary btn-sm"
+          to={`/entrenamientos/nueva?plantel=${plantel.id}`}>Nueva práctica</Link>}
+      </div>
       {plantel.jugadores.length ? <ul aria-label="Jugadores" className="list-group list-group-flush">
         {plantel.jugadores.map(jugador => <li key={jugador.id}
           className="list-group-item d-flex justify-content-between align-items-center gap-2 px-0">
@@ -181,6 +183,8 @@ export default function GestionPlantel({ cuentaId, equipos, equipo, seleccionar,
       {error && <p role="alert" className="text-danger mt-2">{error}</p>}
       {pendiente && !enviando && !error && <p role="status">Verificando el alta. Podés reintentar sin duplicarla.</p>}
     </form>
-    {!crear && plantel && <ListaPracticas equipo={plantel} puedeGuardar={puedeGuardar && plantel.jugadores.length > 0} />}
+    {!crear && plantel && <div className="mt-4 border-top pt-3">
+      <Link to="/entrenamientos">Ver prácticas y asistencias ({plantel.practicas?.length ?? 0})</Link>
+    </div>}
   </>;
 }

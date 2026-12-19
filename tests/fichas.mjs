@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compararFicha } from '../src/pilot/fichas.js';
+import { compararFicha } from '../src/cuenta/fichas.js';
 
 test('dos correcciones equivalentes no requieren elección', () => {
   const base = { nombre: 'Sur', modalidad: 7 };

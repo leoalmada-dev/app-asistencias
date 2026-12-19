@@ -1,53 +1,21 @@
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
-import Layout from './components/Layout';
+import { lazy, Suspense } from 'react';
+import { BrowserRouter } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext';
-import { EquipoProvider } from './context/EquipoContext';
-import { migrarObservacionesANotas } from './hooks/useDB';
-import { useEffect } from 'react';
 
-import Jugadores from './pages/Jugadores';
-import Entrenamientos from './pages/Entrenamientos';
-import Partidos from './pages/Partidos';
-import Estadisticas from './pages/Estadisticas';
-import Equipos from './pages/Equipos';
-import AppWrapper from './AppWrapper';
-import Configuracion from './pages/Configuracion';
-import DetalleEntrenamiento from './pages/DetalleEntrenamiento';
-import DetallePartido from './pages/DetallePartido';
-import Campeonatos from './pages/Campeonatos';
+// La compilación desplegable conserva los datos de dispositivo hasta la transición.
+// La selección en compilación impide inicializar ambas bases o enviar datos de Beta.
+const Acceso = import.meta.env.MODE === 'production'
+  ? lazy(() => import('./RutasLocales'))
+  : lazy(() => import('./cuenta/Sesion'));
 
 export default function App() {
-  useEffect(() => {
-    // Solo corre si no migraste aún
-    if (!localStorage.getItem("migracionNotasHecha")) {
-      migrarObservacionesANotas().then(() => {
-        localStorage.setItem("migracionNotasHecha", "1");
-      });
-    }
-  }, []);
-
   return (
     <ThemeProvider>
-      <EquipoProvider>
-        <Router>
-          <AppWrapper>
-            <Layout>
-              <Routes>
-                <Route path="/" element={<Jugadores />} />
-                <Route path="/jugadores" element={<Jugadores />} />
-                <Route path="/entrenamientos" element={<Entrenamientos />} />
-                <Route path="/entrenamientos/:id" element={<DetalleEntrenamiento />} />
-                <Route path="/partidos" element={<Partidos />} />
-                <Route path="/estadisticas" element={<Estadisticas />} />
-                <Route path="/equipos" element={<Equipos />} />
-                <Route path="/campeonatos" element={<Campeonatos />} />
-                <Route path="/configuracion" element={<Configuracion />} />
-                <Route path="/partidos/:id" element={<DetallePartido />} />
-              </Routes>
-            </Layout>
-          </AppWrapper>
-        </Router>
-      </EquipoProvider>
+      <BrowserRouter>
+        <Suspense fallback={<p role="status">Abriendo miPlantel…</p>}>
+          <Acceso />
+        </Suspense>
+      </BrowserRouter>
     </ThemeProvider>
   );
 }

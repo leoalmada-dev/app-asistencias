@@ -1,41 +1,37 @@
 import { createClient } from '@supabase/supabase-js';
 import { estadoConexion } from './conexion';
 import { guardarDescarga } from './plantelesLocal';
+import { api, espacio } from './entorno';
 
-const url = import.meta.env.VITE_SUPABASE_URL;
-const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-export const sessionKey = 'miplantel-asis10-session';
-export const signedOutKey = 'miplantel-asis10-signed-out';
+export const sessionKey = espacio + ':sesion';
+export const signedOutKey = espacio + ':salida';
 export const recoveryPath = '/restablecer';
 
-function fetchLocal(input, { signal, ...options } = {}) {
+function fetchConPlazo(input, { signal, ...options } = {}) {
   if (estadoConexion() !== 'online') return Promise.reject(new TypeError('Sin conexión en este perfil.'));
   const timeout = AbortSignal.timeout(6000);
   return fetch(input, { ...options, signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
 }
 
-function localAuth(options) {
-  if (!url || !/^http:\/\/127\.0\.0\.1:\d+$/.test(url) || !publishableKey?.startsWith('sb_publishable_')) {
-    return null;
-  }
-
-  return createClient(url, publishableKey, {
+function clienteAuth(options) {
+  if (!api) return null;
+  return createClient(api.url, api.clave, {
     auth: { detectSessionInUrl: false, lockAcquireTimeout: 5000, ...options },
-    global: { fetch: fetchLocal },
+    global: { fetch: fetchConPlazo },
   });
 }
 
-export const supabase = localAuth({ storageKey: sessionKey });
+export const supabase = clienteAuth({ storageKey: sessionKey });
 
 export function createRecoveryClient() {
-  return localAuth({ storageKey: `${sessionKey}-recovery`, persistSession: false, autoRefreshToken: false });
+  return clienteAuth({ storageKey: `${sessionKey}-recovery`, persistSession: false, autoRefreshToken: false });
 }
 
 async function rpc(nombre, accessToken, args, signal) {
   // Data requests use the current access token. Session refresh belongs to Auth, outside the queue.
-  const response = await fetchLocal(`${url}/rest/v1/rpc/${nombre}`, {
+  const response = await fetchConPlazo(`${api.url}/rest/v1/rpc/${nombre}`, {
     method: 'POST',
-    headers: { apikey: publishableKey, Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    headers: { apikey: api.clave, Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(args),
     signal,
   });

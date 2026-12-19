@@ -1,9 +1,33 @@
-# ⚽ App de Asistencias y Estadísticas para Fútbol Infantil
+# miPlantel
 
-**Proyecto personal / experimental — Beta 2.0**  
-Aplicación funcional desarrollada como exploración práctica de una PWA offline-first para gestión y estadísticas de fútbol infantil. No representa mi nivel técnico actual ni se presenta como producto profesional maduro.
+El desarrollo habitual usa una cuenta personal para gestionar varios planteles y continuar el mismo historial desde otro dispositivo. La entrada es `src/main.jsx`. React Router, el tema, la navegación, el selector y las estadísticas de entrenamientos se comparten con la Beta.
 
----
+| Entorno | Comando | Datos y salida |
+| --- | --- | --- |
+| Desarrollo | `npm run dev` | Cuenta en el proyecto Supabase configurado para desarrollo. La interfaz de acceso indica si falta la configuración. |
+| Validación | `npm run build:validation` | Mismos componentes de cuenta y service worker con precarga. Genera `dist-validation/` para servir en un origen aislado. |
+| Producción durante la transición | `npm run build` | Genera `dist/` con las rutas y la base local de la Beta. Las variables de Supabase por sí solas no activan cuentas en esta compilación. |
+
+## Desarrollo por cuenta
+
+Usá Node 22 y `npm ci`. Configurá por entorno `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` mediante el proceso de Vite. La URL debe ser el origen HTTPS del servicio o HTTP de loopback para una instancia local. Usá únicamente una clave publicable. Mantené credenciales, datos de prueba y archivos de configuración privados fuera de Git.
+
+La configuración de Supabase para desarrollo local está en `supabase/config.jsonc`. Usa la API en el puerto 43311, correo local en 43314 y retorno a `http://127.0.0.1:43310/restablecer`. La instancia requiere las migraciones y la plantilla de este repositorio. El registro público está deshabilitado. Probá con cuentas confirmadas aprovisionadas en el entorno aislado. [Guía de validación](tests/README.md).
+
+- **Planteles** permite crear y editar planteles y jugadores con conexión. Los cambios se guardan en PostgreSQL. Las operaciones verifican la identidad y las revisiones de las fichas.
+- **Entrenamientos** permite registrar prácticas, corregir notas y asistencias y resolver conflictos. Con una sesión y una copia preparadas, las prácticas se pueden editar sin red. El dispositivo conserva la cola y reintenta al reconectar.
+- **Estadísticas** muestra el historial del plantel seleccionado, incluidos cambios pendientes de ese dispositivo. Conserva filtros, tabla, gráfico y descargas. Una práctica sin marca para un jugador cuenta en el denominador histórico pero no suma una falta.
+- Para restablecer la contraseña, solicitá el enlace desde el ingreso. El retorno de Auth debe coincidir con el origen y la ruta de recuperación de cada entorno.
+
+## Transición de la Beta
+
+El build de producción conserva por ahora la gestión local de partidos, participaciones, campeonatos, bajas, configuración y respaldos. La cuenta no lee ni transforma esa base. Cada modo y origen de API tiene su propia sesión y copia. Usá también orígenes web separados para evitar que un service worker controle otra versión. Los datos que quedaron en ensayos anteriores no se importan automáticamente.
+
+Antes de cambiar la versión publicada, verificar preservación del historial, cobertura deportiva y offline, política de altas, servicios remotos, correo y restauración. Comprobar también los retornos de Auth, la entrega de `index.html` al abrir rutas directas y los efectos automáticos de Git en el alojamiento. Compilar localmente no publica el resultado.
+
+## Referencia de la Beta 2.0
+
+Las secciones siguientes describen el funcionamiento de la versión local durante la transición.
 
 ## ✨ Introducción
 
@@ -89,72 +113,6 @@ Desarrollada como una **PWA** (Progressive Web App), permite registrar y analiza
 - Navegación y tablas responsive, controles comprimidos en móvil.
 - Iconos claros (React-Icons), badges de colores y tooltips explicativos.
 - Menú hamburguesa se cierra automáticamente.
-
----
-
-## 📋 Tecnologías y arquitectura
-
-- **Frontend:** React + Vite
-- **UI:** React-Bootstrap + Recharts + React-Icons
-- **Base de datos local:** IndexedDB vía Dexie.js
-- **PWA:** Instalación directa desde el navegador.
-- **Control de versiones:** Git + GitHub
-
----
-
-## 🗂️ Estructura principal del proyecto
-
-```
-src/
- ├── components/
- │     ├── JugadorForm.jsx
- │     ├── EntrenamientosStats.jsx
- │     ├── PartidosStats.jsx
- │     └── ...
- ├── pages/
- │     ├── Jugadores.jsx
- │     ├── Estadisticas.jsx
- │     └── ...
- ├── data/
- │     └── posiciones.js
- ├── hooks/
- │     └── useDB.js
- ├── utils/
- │     └── posiciones.js
- │     ├── exportarEstadisticas.js
- │     └── exportarGraficoComoPNG.js
- ├── context/
- │     ├── EquipoContext.js
- │     └── ThemeContext.js
- └── App.jsx
-```
-
----
-
-## 🛠️ Instalación y ejecución local
-
-1. **Clonar el repositorio:**
-   ```sh
-   git clone https://github.com/leoalmada-dev/app-asistencias.git
-   cd app-asistencias
-   ```
-
-2. **Instalar dependencias:**
-   ```sh
-   npm install
-   ```
-
-3. **Iniciar la app en modo desarrollo:**
-   ```sh
-   npm run dev
-   ```
-   Accede a [http://localhost:5173](http://localhost:5173) (o el puerto que indique la consola).
-
-4. **Desplegar (build) para producción:**
-   ```sh
-   npm run build
-   ```
-   Los archivos finales estarán en `dist/` para subirlos a un servidor estático.
 
 ---
 

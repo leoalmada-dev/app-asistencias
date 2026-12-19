@@ -24,8 +24,9 @@ export function ListaPracticas({ equipo, puedeGuardar }) {
     <section className="mt-4 pt-3 border-top" aria-labelledby="practicas-titulo">
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <h2 id="practicas-titulo" className="h5 mb-0">Prácticas</h2>
-        {puedeGuardar && <Link to={`/practicas/nueva?plantel=${equipo.id}`} className="btn btn-primary btn-sm">Nueva práctica</Link>}
+        {puedeGuardar && <Link to={`/entrenamientos/nueva?plantel=${equipo.id}`} className="btn btn-primary btn-sm">Nueva práctica</Link>}
       </div>
+      {!equipo.jugadores.length && <p><Link to="/">Agregá jugadores</Link> para registrar una práctica.</p>}
       {!equipo.practicas && <p>Conectate para descargar las prácticas de este plantel.</p>}
       {equipo.practicas?.length === 0 && <p>Este plantel todavía no tiene prácticas.</p>}
       {equipo.practicas?.length > 0 && (
@@ -38,7 +39,7 @@ export function ListaPracticas({ equipo, puedeGuardar }) {
               {equipo.practicas.map(practica => (
                 <tr key={practica.id} className="d-flex flex-column d-sm-table-row py-2 border-bottom">
                   <td className="border-0 py-1">{fechaVisible(practica.fecha)} · {practica.hora.slice(0, 5)}</td>
-                  <td className="border-0 py-1 text-break"><Link to={`/practicas/${practica.id}`}>{practica.lugar}</Link></td>
+                  <td className="border-0 py-1 text-break"><Link to={`/entrenamientos/${practica.id}`}>{practica.lugar}</Link></td>
                   <td className="border-0 py-1">{presentes(practica)} de {practica.asistencias.length}<span className="d-sm-none"> presentes</span></td>
                   <td className="border-0 py-1"><EstadoPractica practica={practica} /></td>
                 </tr>
@@ -173,7 +174,7 @@ export function NuevaPractica({ equipo, puedeGuardar, onGuardar, onCancelar }) {
   return (
     <>
       <h1 className="h3">Nueva práctica</h1>
-      <p className="text-body-secondary">{equipo.nombre}</p>
+      <p className="text-body-secondary text-break">{equipo.nombre}</p>
       <FormularioPractica {...{ equipo, puedeGuardar, onGuardar, onCancelar }} />
     </>
   );
@@ -188,9 +189,9 @@ export function DetallePractica({ equipo, practica, puedeGuardar, onGuardar, onA
 
   return (
     <>
-      <Link to="/" className="d-inline-block mb-3">Volver a planteles</Link>
-      <h1 className="h3">{practica.lugar}</h1>
-      <p className="text-body-secondary">{equipo.nombre} · {fechaVisible(practica.fecha)} · {practica.hora.slice(0, 5)} · {practica.duracion} min</p>
+      <Link to="/entrenamientos" className="d-inline-block mb-3">Volver a entrenamientos</Link>
+      <h1 className="h3 text-break">{practica.lugar}</h1>
+      <p className="text-body-secondary text-break">{equipo.nombre} · {fechaVisible(practica.fecha)} · {practica.hora.slice(0, 5)} · {practica.duracion} min</p>
       <p role="status"><EstadoPractica practica={practica} /></p>
       {practica.sincronizacion === 'bloqueada' && <p>Los cambios se conservan en este dispositivo y requieren revisión.</p>}
       {practica.conflicto && <ConflictoPractica key={practica.conflicto.operacion_id} {...{ equipo, practica, onElegir }} />}
